@@ -1,0 +1,77 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# Node
+build/
+coverage/
+.vite/
+*.log
+npm-debug.log*
+
+# bases locales
+*.sqlite
+*.sqlite3
+*.db
+
+# éditeurs et système
+.vscode/
+.idea/
+Thumbs.db
+
+# rapports d'audit
+audits/
+
+# configuration Claude
+.claude/
+
+# documents de travail
+docs/recettes/
+
+# adresses privées du serveur (copie de src/config.exemple.js)
+src/config.js
+CLAUDE.md
+CLAUDE.local.md
