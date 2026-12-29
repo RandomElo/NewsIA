@@ -12,3 +12,7 @@ SHELL=/bin/bash
 # Bilan de la semaine le dimanche à 23h50 : synthèse des résumés des 7 derniers jours
 # (ignoré s'il y a moins de 2 jours de résumés).
 50 23 * * 0 root cd /app && python -m traitements.hebdo >> /var/log/cron.log 2>&1 || python -m traitements.alerte "Le bilan de la semaine a échoué. Voir docker logs news-traitements." >> /var/log/cron.log 2>&1
+
+# Veille technologique deux fois par jour (7h00 et 19h00) : lecture des flux, traduction du titre
+# et de la description, enregistrement. Un échec n'a pas de conséquence : le passage suivant rattrape.
+0 7,19 * * * root cd /app && python -m traitements.veille >> /var/log/cron.log 2>&1

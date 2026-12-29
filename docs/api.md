@@ -1,7 +1,7 @@
 # API NewsIA
 
-Service `news-api` (Node.js + Express, `api/serveur.js`), port `8100`. Deux routes : `GET /resumes/:date` et
-`GET /collectes/:date`. L'API ne fait que lire la base :
+Service `news-api` (Node.js + Express, `api/serveur.js`), port `8100`. Trois routes : `GET /resumes/:date`,
+`GET /collectes/:date` et `GET /veille`. L'API ne fait que lire la base :
 les résumés sont produits chaque soir à 23 h 50 par `traitements/main.py`.
 
 ## `GET /resumes/:date`
@@ -49,7 +49,7 @@ curl http://192.168.1.31:8100/resumes/2026-10-06
 | `nbArticlesRecuperes`   | `number \| null` | Nombre d'articles RSS collectés sur les 24 h précédant le traitement et utilisés pour générer les résumés du jour (clustering puis sélection par GPT). `null` si aucun résumé ce jour-là, ou pour les résumés antérieurs au 07/10/2026 (valeur pas encore enregistrée). |
 | `resumes`               | `array`          | Les résumés du jour, du plus récent au plus ancien. Tableau vide si rien n'a été généré. |
 | `resumes[].titre`       | `string`         | Titre du sujet, rédigé par GPT. |
-| `resumes[].resume`      | `string`         | Résumé en français, 100 à 180 mots, texte brut sans mise en forme. |
+| `resumes[].resume`      | `string`         | Résumé en français, 40 à 80 mots (90 au plus), texte brut sans mise en forme. |
 | `resumes[].prix`        | `number \| null` | Coût en dollars des appels GPT de ce résumé (rédaction plus une part de l'appel de choix des sujets). La somme des `prix` d'une journée donne son coût GPT total. `null` avant le 04/10/2026. |
 | `resumes[].sources`     | `array`          | Articles qui ont servi à écrire le résumé. |
 | `resumes[].sources[].lienArticle` | `string` | URL de l'article d'origine. |
@@ -130,3 +130,15 @@ Le suivi a commencé le 08/10/2026 : les jours précédents renvoient `nbCollect
 | ----- | ------------------------ | --- |
 | `400` | `{ "error": "Date attendue au format AAAA-MM-JJ" }` | Date mal formée. |
 | `500` | `{ "error": "message" }` | Erreur base de données. |
+
+## `GET /veille`
+
+Articles de veille technologique des 7 derniers jours, regroupés par catégorie (ia, securite, web, outils).
+Titre et description sont traduits en français ; pas de résumé, `url` mène à l'article d'origine.
+Remplie deux fois par jour (7 h et 19 h) par `traitements/veille.py` ; liste vide tant que la veille n'a jamais tourné.
+
+```json
+{ "categories": [ { "id": "ia", "nom": "Intelligence artificielle", "nbArticles": 5,
+    "articles": [ { "titre": "...", "description": "...", "url": "https://...", "source": "OpenAI",
+                    "date": "2026-12-23T00:00:00Z" } ] } ] }
+```

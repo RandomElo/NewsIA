@@ -224,10 +224,10 @@ Enregistre le cluster et ses liaisons articles avant chaque appel GPT.
 **Pour chaque cluster :**
 
 1. Appelle `enregistrer_cluster()` → insère dans `clusters` + `cluster_articles`, récupère le `cluster_id_fk`
-2. Appelle GPT → résumé 100-180 mots en français
+2. Appelle GPT → résumé de 40 à 80 mots en français
 3. Retourne `{ cluster_id, titre, resume, cluster_id_fk }`
 
-**GPT produit :** texte brut en français, 100-180 mots, structuré en trois parties (faits → contexte → perspectives), sans mise en forme ni mention des sources.
+**GPT produit :** texte brut en français, 40 à 80 mots, faits d’abord puis un contexte très bref si utile, sans mise en forme ni mention des sources.
 
 **Sortie :** `list[dict]` — `{ cluster_id, titre, resume, cluster_id_fk }` dans l'ordre d'importance
 
