@@ -38,6 +38,8 @@
           }
         }
       ],
+      "expo-notifications",
+      "expo-background-task",
       "expo-status-bar"
     ]
   }

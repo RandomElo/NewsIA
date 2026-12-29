@@ -32,7 +32,7 @@ const SourceItem = React.memo(({ source }) => {
 
 const Separateur = () => <View style={styles.separator} />;
 
-export default function ArticleCard({ article }) {
+export default function ArticleCard({ article, lu = false, onToggleLu }) {
     const { titre, resume: contenu, sources } = article;
     const [modalVisible, setModalVisible] = useState(false);
     const [copie, setCopie] = useState(false);
@@ -47,7 +47,7 @@ export default function ArticleCard({ article }) {
         []
     );
     return (
-        <View style={styles.card}>
+        <View style={[styles.card, lu && styles.carteLue]}>
             <View style={styles.titreRow}>
                 {!!titre && <Text style={styles.titre}>{titre}</Text>}
                 <TouchableOpacity style={styles.copierButton} onPress={copierTexte}>
@@ -65,8 +65,8 @@ export default function ArticleCard({ article }) {
                 </Text>
             )}
 
-            {Array.isArray(sources) && sources.length > 0 && (
-                <>
+            <View style={styles.actionsRow}>
+                {Array.isArray(sources) && sources.length > 0 && (
                     <TouchableOpacity
                         style={styles.sourcesButton}
                         onPress={() => setModalVisible(true)}
@@ -75,6 +75,23 @@ export default function ArticleCard({ article }) {
                             Voir les {sources.length} sources
                         </Text>
                     </TouchableOpacity>
+                )}
+                {!!onToggleLu && (
+                    <TouchableOpacity
+                        style={[styles.luButton, lu && styles.luButtonActif]}
+                        onPress={onToggleLu}
+                        accessibilityLabel={lu ? 'Marquer comme non lu' : 'Marquer comme lu'}
+                    >
+                        <Check size={14} color={lu ? '#fff' : '#16a34a'} />
+                        <Text style={[styles.luButtonText, lu && styles.luButtonTextActif]}>
+                            {lu ? 'Lu' : 'Marquer lu'}
+                        </Text>
+                    </TouchableOpacity>
+                )}
+            </View>
+
+            {Array.isArray(sources) && sources.length > 0 && (
+                <>
 
                     <Modal
                         visible={modalVisible}
@@ -152,8 +169,29 @@ const styles = StyleSheet.create({
         color: '#333',
         textAlign: 'justify',
     },
-    sourcesButton: {
+    carteLue: { opacity: 0.55 },
+    actionsRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
         marginTop: 12,
+    },
+    luButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: '#16a34a',
+    },
+    luButtonActif: { backgroundColor: '#16a34a' },
+    luButtonText: { fontSize: 13, color: '#16a34a', fontWeight: '600' },
+    luButtonTextActif: { color: '#fff' },
+    sourcesButton: {
         paddingVertical: 6,
         paddingHorizontal: 12,
         borderRadius: 6,

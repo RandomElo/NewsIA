@@ -1,5 +1,7 @@
 import { registerRootComponent } from 'expo';
 
+// Importé ici pour que la tâche de fond soit définie même quand l'appli n'est pas ouverte
+import './src/utils/rappel';
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

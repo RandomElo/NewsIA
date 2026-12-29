@@ -1,6 +1,6 @@
 import { getBaseUrl } from '../utils/network';
 
-async function getJson(chemin) {
+export async function getJson(chemin) {
     const baseUrl = await getBaseUrl();
     const url = `${baseUrl}${chemin}`;
 

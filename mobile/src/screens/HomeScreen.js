@@ -13,6 +13,8 @@ import { Calendar, LocaleConfig } from 'react-native-calendars';
 import ArticleCard from '../components/ArticleCard';
 import { fetchArticlesForDate, fetchCollectesForDate, coutTotal } from '../api/articles';
 import { getCachedArticles, setCachedArticles, cleanOldCache } from '../utils/cache';
+import { getLus, setLu, cleanOldLus } from '../utils/lus';
+import { majRappel, recalculerRappel, initialiserRappel } from '../utils/rappel';
 import { todayIso, yesterdayIso, decalerIso, formatDisplayDate, formatPrix } from '../utils/dates';
 import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -50,6 +52,8 @@ export default function HomeScreen() {
     const [error, setError] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
     const [collectes, setCollectes] = useState(null);
+    const [dateAffichee, setDateAffichee] = useState(null);
+    const [lus, setLus] = useState([]);
     const listeRef = useRef(null);
     const selectedDateRef = useRef(selectedDate);
     const derniereEditionRef = useRef(derniereEdition);
@@ -58,7 +62,30 @@ export default function HomeScreen() {
 
     useEffect(() => {
         cleanOldCache();
+        cleanOldLus();
+        initialiserRappel().then(recalculerRappel);
     }, []);
+
+    // État « lu » du jour affiché
+    useEffect(() => {
+        let actif = true;
+        getLus(selectedDate).then((l) => actif && setLus(l));
+        return () => { actif = false; };
+    }, [selectedDate]);
+
+    // La notification persistante suit la dernière édition : mise à jour à chaque chargement ou lecture
+    useEffect(() => {
+        if (dateAffichee && dateAffichee === selectedDate && dateAffichee >= derniereEdition && articles.resumes.length) {
+            majRappel(dateAffichee, articles.resumes);
+        }
+    }, [articles, dateAffichee, selectedDate, derniereEdition, lus]);
+
+    const basculerLu = async (titre) => {
+        const jour = selectedDate;
+        const dejaLu = lus.includes(titre);
+        const suivant = await setLu(jour, titre, !dejaLu);
+        if (jour === selectedDateRef.current) setLus(suivant);
+    };
 
     // Les résumés du jour n'existent qu'après 23 h 50 : en attendant, on suit les collectes RSS
     const loadCollectes = useCallback(async (isoDate) => {
@@ -85,6 +112,7 @@ export default function HomeScreen() {
                 const cached = await getCachedArticles(isoDate);
                 if (cached) {
                     setArticles(cached);
+                    setDateAffichee(isoDate);
                     setLoading(false);
                     setRefreshing(false);
                     return;
@@ -95,6 +123,7 @@ export default function HomeScreen() {
                 const data = await fetchArticlesForDate(isoDate);
                 if (isoDate !== selectedDateRef.current) return;
                 setArticles(data);
+                setDateAffichee(isoDate);
                 setCachedArticles(isoDate, data);
             } catch (e) {
                 console.warn(e);
@@ -102,6 +131,7 @@ export default function HomeScreen() {
                 const cached = await getCachedArticles(isoDate);
                 if (cached) {
                     setArticles(cached);
+                    setDateAffichee(isoDate);
                     setError('Hors-ligne : affichage de la version en cache');
                 } else {
                     setArticles(VIDE);
@@ -162,6 +192,7 @@ export default function HomeScreen() {
 
     const { resumes, nbArticlesRecuperes } = articles;
     const cout = coutTotal(resumes);
+    const nbLus = resumes.filter((r) => lus.includes(r.titre)).length;
     const derniere = collectes?.derniereCollecte;
     const suiviDuJour = collectes && [
         `${collectes.nbCollectes} passe${collectes.nbCollectes > 1 ? 's' : ''}`
@@ -170,6 +201,7 @@ export default function HomeScreen() {
     ].filter(Boolean).join('\n');
     const infos = [
         resumes.length ? `${resumes.length} résumé${resumes.length > 1 ? 's' : ''}` : null,
+        resumes.length ? `${nbLus} lu${nbLus > 1 ? 's' : ''}` : null,
         nbArticlesRecuperes !== null ? `${nbArticlesRecuperes} articles collectés` : null,
         cout !== null ? `Coût : ${formatPrix(cout)}` : null,
     ].filter(Boolean).join(' · ');
@@ -191,7 +223,7 @@ export default function HomeScreen() {
     );
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.container} edges={['top']}>
             <View style={styles.header}>
                 <View style={styles.navJour}>
                     <TouchableOpacity
@@ -266,7 +298,14 @@ export default function HomeScreen() {
                     ref={listeRef}
                     data={resumes}
                     keyExtractor={(_, index) => String(index)}
-                    renderItem={({ item }) => <ArticleCard article={item} />}
+                    renderItem={({ item }) => (
+                        <ArticleCard
+                            article={item}
+                            lu={lus.includes(item.titre)}
+                            onToggleLu={() => basculerLu(item.titre)}
+                        />
+                    )}
+                    extraData={lus}
                     contentContainerStyle={styles.list}
                     onScrollToIndexFailed={onScrollToIndexFailed}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
