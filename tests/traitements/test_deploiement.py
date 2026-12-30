@@ -1,0 +1,144 @@
+"""Crontab, entrypoint et fichiers Docker."""
+import importlib.metadata
+import importlib.util
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+RACINE = Path(__file__).resolve().parents[2]
+CRONTAB = (RACINE / "traitements" / "crontab").read_text(encoding="utf-8")
+JOBS = [ligne.split(maxsplit=6) for ligne in CRONTAB.splitlines() if re.match(r"^[\d*]", ligne)]
+
+
+def horaire(module):
+    return next(" ".join(j[:5]) for j in JOBS if f"-m {module} " in j[6] + " ")
+
+
+@pytest.mark.parametrize("module,attendu", [
+    ("traitements.rss.collecte", "1 0,3,6,9,12,15,18,21 * * *"),
+    ("traitements.main", "50 23 * * 1-5"),
+    ("traitements.hebdo", "50 23 * * 0"),
+    ("traitements.veille", "0 7,19 * * *"),
+])
+def test_horaires(module, attendu):
+    assert horaire(module) == attendu
+
+
+def test_modules_lances_existent():
+    modules = re.findall(r"-m (traitements[\w.]*)", CRONTAB)
+    assert modules
+    for module in modules:
+        assert importlib.util.find_spec(module), module
+
+
+def test_echecs_alertes():
+    for module in ("traitements.main", "traitements.hebdo"):
+        ligne = next(j[6] for j in JOBS if f"-m {module} " in j[6])
+        assert "|| python -m traitements.alerte" in ligne
+
+
+def test_crontab_finit_par_une_ligne_complete():
+    assert CRONTAB.endswith("\n")
+
+
+def test_entrypoint_syntaxe():
+    subprocess.run(["bash", "-n", str(RACINE / "traitements" / "entrypoint.sh")], check=True)
+
+
+def ecrire_environnement(tmp_path, environnement):
+    """Exécute la seule partie de l'entrypoint qui écrit /etc/environment, vers un dossier temporaire."""
+    script = (RACINE / "traitements" / "entrypoint.sh").read_text(encoding="utf-8")
+    debut = script.split('echo "[entrypoint]')[0]
+    cible = tmp_path / "environment"
+    subprocess.run(["bash", "-c", debut.replace("/etc/environment", shlex.quote(str(cible)))],
+                   check=True, env={"PATH": "/usr/bin:/bin", **environnement})
+    return cible
+
+
+def test_entrypoint_transmet_les_variables(tmp_path):
+    cible = ecrire_environnement(tmp_path, {"NTFY_TOPIC": "sujet", "no_proxy": "x"})
+    contenu = cible.read_text()
+    assert re.search(r'^NTFY_TOPIC="?sujet"?$', contenu, re.M)
+    assert "no_proxy" not in contenu
+
+
+@pytest.mark.xfail(reason="BUG V8 : /etc/environment reste lisible par tous", strict=True)
+def test_environnement_protege(tmp_path):
+    cible = ecrire_environnement(tmp_path, {"NTFY_TOPIC": "sujet"})
+    assert cible.stat().st_mode & 0o077 == 0
+
+
+def test_aucun_secret_suivi_par_git():
+    suivis = subprocess.run(["git", "ls-files"], cwd=RACINE, capture_output=True, text=True, check=True).stdout.split()
+    assert not [f for f in suivis if Path(f).name.startswith(".env") and Path(f).name != ".env.example"]
+    assert "mobile/src/config.js" not in suivis
+
+
+# ── durcissement, dépendances, exposition ────────────────────────────────────
+def lire(chemin):
+    return (RACINE / chemin).read_text(encoding="utf-8")
+
+
+def service(nom):
+    bloc = lire("docker-compose.yml").split(f"\n  {nom}:\n")[1]
+    return re.split(r"\n  \w+:\n|\nnetworks:", bloc)[0]
+
+
+def test_python_des_tests_identique_a_l_image():
+    assert sys.version_info[:2] == (3, 11)
+    assert re.search(r"^FROM python:3\.11[.\d]*-slim", lire("traitements/Dockerfile"), re.M)
+
+
+def epingles():
+    return dict(re.findall(r"^([A-Za-z0-9_.\-]+)(?:\[\w,\-]+\])?==([^\s;\\]+)",
+                           lire("traitements/requirements.txt"), re.M))
+
+
+@pytest.mark.xfail(reason="V3 : dépendances Python non figées", strict=True)
+def test_dependances_figees_avec_empreintes():
+    paquets = epingles()
+    texte = lire("traitements/requirements.txt")
+    assert {"requests", "playwright", "newspaper4k", "scikit-learn", "psycopg2-binary"} <= set(paquets)
+    assert "newspaper3k" not in paquets
+    assert texte.count("--hash=sha256:") >= len(paquets)
+    for nom, version in paquets.items():  # ce que les tests exécutent est ce que l'image installe
+        assert importlib.metadata.version(nom) == version, nom
+
+
+@pytest.mark.xfail(reason="V10 : images non épinglées, Node 20", strict=True)
+def test_images_epinglees():
+    for dockerfile, base in (("traitements/Dockerfile", "python:3.11"), ("api/Dockerfile", "node:24"),
+                             ("tests/Dockerfile", "python:3.11")):
+        assert re.search(rf"^FROM {base}[.\d]*-slim@sha256:[0-9a-f]{{64}}", lire(dockerfile), re.M), dockerfile
+
+
+@pytest.mark.xfail(reason="V2 : conteneurs en root sans durcissement", strict=True)
+def test_conteneurs_durcis():
+    assert re.search(r"^USER node$", lire("api/Dockerfile"), re.M)
+    for nom in ("api", "traitements"):
+        assert "no-new-privileges:true" in service(nom)
+        assert re.search(r"cap_drop:\s*\[?\s*-?\s*ALL", service(nom))
+    assert "seccomp=traitements/seccomp-chromium.json" in service("traitements")
+    for ligne in (j[5] for j in JOBS):
+        assert ligne == "newsia", "les tâches cron ne tournent pas en root"
+
+
+@pytest.mark.xfail(reason="V4 : port publié sur toutes les interfaces", strict=True)
+def test_port_publie_en_local_seulement():
+    assert re.findall(r'-\s*"?([\d.]*:?\d+:\d+)"?', service("api")) == ["127.0.0.1:8100:8100"]
+    assert "ports:" not in service("traitements")
+
+
+@pytest.mark.xfail(reason="m4 : adresses IP en dur", strict=True)
+def test_aucune_ip_du_reseau_en_dur():
+    motif = re.compile(r"\b(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+)\b")
+    suivis = subprocess.run(["git", "ls-files", "api", "traitements", "mobile", "docs", "db", "docker-compose.yml",
+                             "README.md", ".env.example"],
+                            cwd=RACINE, capture_output=True, text=True, check=True).stdout.split()
+    fautifs = [f for f in suivis if not f.startswith("api/tests/") and not f.endswith((".png", ".jpg", "lock.json"))
+               and motif.search(lire(f))]
+    assert fautifs == []

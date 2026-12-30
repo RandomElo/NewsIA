@@ -1,0 +1,2 @@
+# Paquets propres aux tests (le reste vient de traitements/requirements.txt, voir tests/Dockerfile).
+pytest==9.2.0

@@ -1,0 +1,13 @@
+{
+    "name": "news-ia-tests-mobile",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "react": "^19.2.3",
+        "react-test-renderer": "^19.2.3",
+        "vitest": "^5.1.2"
+    }
+}

@@ -1,0 +1,11 @@
+import React from "react";
+const icone = (nom) => (props) => React.createElement("Icone", { nom, ...props });
+export const Newspaper = icone("Newspaper");
+export const Cpu = icone("Cpu");
+export const CalendarDays = icone("CalendarDays");
+export const ChevronLeft = icone("ChevronLeft");
+export const ChevronRight = icone("ChevronRight");
+export const List = icone("List");
+export const Copy = icone("Copy");
+export const Check = icone("Check");
+export const X = icone("X");
