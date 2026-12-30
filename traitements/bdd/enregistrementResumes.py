@@ -15,19 +15,22 @@ def enregistrement_resumes(resumes: list[dict]) -> None:
     conn = get_connection()
     cursor = conn.cursor()
     try:
+        # Une seule requête pour tous les résumés
+        ligne = "(%s, %s, %s, %s, %s, %s, COALESCE(%s::timestamp, NOW()))"
+        valeurs = []
         for r in resumes:
-            cursor.execute(
-                """
-                INSERT INTO resumes (cluster_id, titre, resume, cluster_id_fk, prix, nb_articles_rss, date_resume)
-                VALUES (%s, %s, %s, %s, %s, %s, COALESCE(%s::timestamp, NOW()))
-                """,
-                (r["cluster_id"], r["titre"], r["resume"], r.get("cluster_id_fk"), r.get("prix"),
-                 r.get("nb_articles_rss"), fin()),
-            )
+            valeurs += [r["cluster_id"], r["titre"], r["resume"], r.get("cluster_id_fk"), r.get("prix"),
+                        r.get("nb_articles_rss"), fin()]
+        cursor.execute(
+            "INSERT INTO resumes (cluster_id, titre, resume, cluster_id_fk, prix, nb_articles_rss, date_resume) "
+            "VALUES " + ", ".join([ligne] * len(resumes)),
+            tuple(valeurs),
+        )
         conn.commit()
     except Exception as e:
         log.error(f"[!] Erreur sauvegarde résumés : {e}")
         conn.rollback()
+        raise  # main s'arrête avant de supprimer les articles
     finally:
         cursor.close()
         conn.close()

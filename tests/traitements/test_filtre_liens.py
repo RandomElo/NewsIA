@@ -9,15 +9,7 @@ import threading
 import pytest
 import requests
 
-from traitements.rss import rss
-
-try:
-    from traitements.rss import reseau
-except ImportError:
-    reseau = None
-
-pytestmark = pytest.mark.xfail(reseau is None, reason="BUG V1 : pas de filtre de liens", strict=True)
-
+from traitements.rss import reseau, rss
 
 @pytest.mark.parametrize("lien", [
     "file:///etc/passwd", "ftp://exemple.org/a", "javascript:alert(1)", "data:text/html,x", "", "http://",
@@ -123,13 +115,13 @@ def test_proxy_laisse_passer_le_public(monde):
 @pytest.mark.parametrize("chemin", ["/redirige", "/saut"])
 def test_redirection_interne_bloquee(monde, chemin):
     public, _, vus_interne = monde
-    assert par_le_proxy(public + chemin).status_code == 403
+    assert par_le_proxy(public + chemin).status_code == 451
     assert vus_interne == []
 
 
 def test_acces_direct_interne_bloque(monde):
     _, cible, vus_interne = monde
-    assert par_le_proxy(cible).status_code == 403
+    assert par_le_proxy(cible).status_code == 451
     with pytest.raises(requests.RequestException):
         par_le_proxy(cible.replace("http:", "https:"))  # CONNECT refusé
     assert vus_interne == []
@@ -154,3 +146,11 @@ def test_telecharger_html_refuse_un_lien_interne(monkeypatch):
     for url in ("http://litellm:4000/", "file:///etc/passwd", "http://169.254.169.254/"):
         with pytest.raises(reseau.LienInterdit):
             rss.telecharger_html(url)
+
+
+def test_session_discrete_passe_aussi_par_le_filtre(monde):
+    public, _, vus_interne = monde
+    r = rss._SESSION.get(public + "/redirige", proxies=reseau.proxies(), timeout=5)
+    assert r.status_code == 451 and vus_interne == []
+    with pytest.raises(reseau.LienInterdit):
+        rss.telecharger_html(public + "/redirige")

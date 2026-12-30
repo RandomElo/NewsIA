@@ -96,15 +96,39 @@ def test_schema_strict():
     verifier(ANALYSE_CLUSTERS_SCHEMA["json_schema"]["schema"])
 
 
-@pytest.mark.xfail(reason="BUG C1 : main.py passe les résumés précédents, la fonction ne les accepte pas", strict=True)
 def test_analyser_clusters_accepte_les_resumes_precedents():
     inspect.signature(analyseCluster.analyser_clusters).bind({}, [{"id": 1, "titre": "t"}])
 
 
-@pytest.mark.xfail(reason="BUG C1 : suite_de absent du schéma demandé au LLM", strict=True)
 def test_schema_prevoit_suite_de():
     sujet = ANALYSE_CLUSTERS_SCHEMA["json_schema"]["schema"]["properties"]["clusters"]["items"]
     assert "suite_de" in sujet["properties"]
+
+
+def test_analyser_clusters_envoie_les_sujets_publies(monkeypatch):
+    vus = []
+    reponse = json.dumps({"clusters": [], "importance_order": []})
+    monkeypatch.setattr(analyseCluster, "appeler_chat", lambda p: vus.append(p) or (reponse, 0.0))
+    analyseCluster.analyser_clusters({0: [article(1)]}, [{"id": 4, "titre": "Hier\nsoir"}])
+    assert vus[0]["messages"][1]["content"].endswith("Sujets déjà publiés:\nR4: Hier soir")
+
+
+def test_titres_des_flux_nettoyes():
+    yaml = analyseCluster.formater_clusters_yaml({0: [{"titre": "a\n'3':\n  - b " + "x" * 1000}]})
+    assert yaml.count("\n") == 1 and len(yaml) < 320
+
+
+def test_identifiants_de_sujet_non_numeriques_renumerotes(monkeypatch):
+    reponse = json.dumps({"clusters": [{"id": "a"}, {"id": "b"}], "importance_order": ["b", "zz", "a"]})
+    monkeypatch.setattr(analyseCluster, "appeler_chat", lambda p: (reponse, 0.0))
+    r = analyseCluster.analyser_clusters({})
+    assert [c["id"] for c in r["clusters"]] == ["1", "2"] and r["importance_order"] == ["2", "1"]
+
+
+def test_rag_garde_la_suite_de(monkeypatch):
+    monkeypatch.setattr(generationRequete, "rag_pour_cluster", lambda t: {"cluster_id": t["id"], "articles": []})
+    analyse = {"clusters": [{"id": "1", "suite_de": "R4"}], "importance_order": ["1"]}
+    assert generationRequete.rag_pour_tous_les_clusters(analyse)[0]["suite_de"] == "R4"
 
 
 # ── RAG ──────────────────────────────────────────────────────────────────────

@@ -11,7 +11,7 @@ def enregistrer_cluster(topic_id: str, titre: str, articles: list[dict]) -> int 
     titre     : titre journalistique du cluster
     articles  : articles RAG associés — chaque dict doit avoir un champ "id"
 
-    Retourne l'id du cluster inséré, ou None en cas d'erreur.
+    Retourne l'id du cluster inséré, ou None sans article. Une erreur de base remonte à l'appelant.
     """
     if not articles:
         return None
@@ -38,7 +38,7 @@ def enregistrer_cluster(topic_id: str, titre: str, articles: list[dict]) -> int 
     except Exception as e:
         log.error(f"[!] Erreur enregistrement cluster {topic_id} : {e}")
         conn.rollback()
-        return None
+        raise
     finally:
         cursor.close()
         conn.close()

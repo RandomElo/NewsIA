@@ -30,12 +30,12 @@ def test_batch_met_a_jour_par_url(fausse_base, monkeypatch):
     base = fausse_base(enregistrementArticle)
     textes = []
     monkeypatch.setattr(enregistrementArticle, "embedder_textes", lambda t: textes.extend(t) or [[1.0], [2.0]])
-    base.unes = [(7,), None]
+    base.lignes = [(7,)]
     ids = enregistrementArticle.ajouter_articles_batch(
         [{"titre": "A", "contenu": "ca", "url": "u1"}, {"titre": "B", "contenu": "cb", "url": "u2"}])
     assert ids == [7]
     assert textes == ["A ca", "B cb"]
-    assert [p for _, p in base.requetes] == [("ca", [1.0], "u1"), ("cb", [2.0], "u2")]
+    assert [p for _, p in base.requetes] == [(["u1", "u2"], ["ca", "cb"], ["[1.0]", "[2.0]"])]
     assert base.commits == 1 and base.fermetures == 1
 
 
@@ -43,10 +43,8 @@ def test_batch_en_erreur(fausse_base, monkeypatch):
     base = fausse_base(enregistrementArticle)
     monkeypatch.setattr(enregistrementArticle, "embedder_textes", lambda t: [[1.0]])
     base.erreur = RuntimeError("hs")
-    try:
+    with pytest.raises(RuntimeError):
         enregistrementArticle.ajouter_articles_batch([{"url": "u"}])
-    except RuntimeError:
-        pass  # acceptable après la correction M1
     assert base.rollbacks == 1 and base.fermetures == 1
 
 
@@ -79,7 +77,6 @@ def test_cluster_en_erreur_annule(fausse_base):
     assert base.rollbacks == 1 and base.commits == 0 and base.fermetures == 1
 
 
-@pytest.mark.xfail(reason="BUG M1 : erreur d'enregistrement du cluster avalée", strict=True)
 def test_cluster_en_erreur_remonte(fausse_base):
     fausse_base(enregistrementCluster).erreur = RuntimeError("hs")
     with pytest.raises(RuntimeError):
@@ -100,8 +97,8 @@ def test_resumes_liste_vide(fausse_base):
 def test_resumes_champs_optionnels(fausse_base):
     base = fausse_base(enregistrementResumes)
     enregistrementResumes.enregistrement_resumes([resume(), resume(cluster_id_fk=3, prix=0.2, nb_articles_rss=9)])
-    assert base.requetes[0][1] == (1, "T", "R", None, None, None, None)
-    assert base.requetes[1][1] == (1, "T", "R", 3, 0.2, 9, None)
+    assert len(base.requetes) == 1
+    assert base.requetes[0][1] == (1, "T", "R", None, None, None, None, 1, "T", "R", 3, 0.2, 9, None)
     assert base.commits == 1 and base.fermetures == 1
 
 
@@ -122,7 +119,6 @@ def test_resumes_en_erreur_annule(fausse_base):
     assert base.rollbacks == 1 and base.commits == 0 and base.fermetures == 1
 
 
-@pytest.mark.xfail(reason="BUG M1 : erreur avalée, main.py supprime ensuite les articles", strict=True)
 def test_resumes_en_erreur_remontent(fausse_base):
     fausse_base(enregistrementResumes).erreur = RuntimeError("hs")
     with pytest.raises(RuntimeError):

@@ -29,7 +29,7 @@ def dispatch_batches(texts: list[str]) -> list[list[int]]:
 
     for idx in indices_tries:
         tokens = count_tokens(texts[idx])
-        if len(batch) >= 1000 or total_tokens + tokens > MAX_TOKENS:
+        if batch and (len(batch) >= 1000 or total_tokens + tokens > MAX_TOKENS):
             batches.append(batch)
             batch = []
             total_tokens = 0
@@ -47,6 +47,8 @@ def embedder_textes(texts: list[str]) -> list[list[float]]:
     Embed une liste de textes en gérant automatiquement le batching.
     Retourne les embeddings dans le même ordre que les textes en entrée.
     """
+    # Un texte plus long que la limite ferait rejeter tout l'appel : il est tronqué
+    texts = [t[:MAX_TOKENS * 4] for t in texts]
     embeddings = [None] * len(texts)
 
     for batch_indices in dispatch_batches(texts):

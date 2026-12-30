@@ -16,6 +16,7 @@ Installation :
 import hashlib
 import json
 import os
+import tempfile
 import threading
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -33,6 +34,7 @@ import requests
 from playwright.sync_api import sync_playwright
 
 from traitements.journal import log
+from traitements.rss import reseau
 
 MODE = "production"  # production : articles publiés depuis la veille 06:01 UTC ; dev : uniquement ceux de la veille
 
@@ -61,10 +63,16 @@ ALL_FLUX = [
 ]
 
 _CODES_PAYWALL = {401, 402, 403}
+TIMEOUT_FLUX = 20                  # secondes : un flux muet ne doit pas bloquer le cron
+AVANCE_TOLEREE = timedelta(hours=2)  # certains flux ont une horloge en avance
 _SESSION = StealthSession()
 
 
 class ErreurPaywall(Exception):
+    pass
+
+
+class DomaineBloque(ValueError):
     pass
 
 
@@ -175,12 +183,13 @@ def _recuperer_article_principal_zonebourse() -> Optional[dict]:
             contexte = pw.chromium.launch_persistent_context(
                 user_data_dir=str(_PROFIL_ZB),
                 headless=False,  # confirmé fonctionnel sous xvfb-run
+                chromium_sandbox=True,
+                proxy=reseau.proxy_navigateur(),
                 viewport={"width": 1920, "height": 1080},
                 locale="fr-FR",
                 extra_http_headers={"Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7"},
                 args=[
-                    "--no-sandbox",
-                    "--disable-setuid-sandbox",
+                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                     "--disable-dev-shm-usage",
                     "--disable-gpu",
                     "--no-first-run",
@@ -206,12 +215,10 @@ def _recuperer_article_principal_zonebourse() -> Optional[dict]:
                     page.goto(ZONEBOURSE_URL, wait_until="commit", timeout=90_000)
                 except Exception:
                     try:
-                        page.screenshot(path="debug_timeout.png", full_page=True)
-                        Path("debug_timeout.html").write_text(page.content(), encoding="utf-8")
-                        log.error(
-                            "[!] ZoneBourse — timeout au chargement, capture dans "
-                            "'debug_timeout.png' / 'debug_timeout.html'"
-                        )
+                        dossier = Path(os.getenv("DEBUG_DIR") or tempfile.gettempdir())
+                        page.screenshot(path=str(dossier / "debug_timeout.png"), full_page=True)
+                        (dossier / "debug_timeout.html").write_text(page.content(), encoding="utf-8")
+                        log.error(f"[!] ZoneBourse — timeout au chargement, capture dans {dossier}")
                     except Exception:
                         log.error("[!] ZoneBourse — timeout au chargement, capture impossible")
                     raise
@@ -317,11 +324,6 @@ def _recuperer_article_principal_zonebourse() -> Optional[dict]:
 _NAVIGATEURS_SIMULTANES = threading.BoundedSemaphore(1)
 _RESSOURCES_IGNOREES = {"image", "media", "font"}
 
-_DOMAINES_CHARGEMENT_RAPIDE = {
-    "boursedirect.fr", "boursorama.com", "fr.investing.com",
-    "investing.com", "theverge.com", "cbc.ca",
-}
-
 _SELECTEURS_PAR_DOMAINE: dict[str, list[str]] = {
     "fr.investing.com": ["#article", "[class*='article']", "article"],
     "investing.com":    ["#article", "[class*='article']", "article"],
@@ -332,16 +334,13 @@ _SELECTEURS_PAR_DOMAINE: dict[str, list[str]] = {
 _DOMAINES_BLOQUES_IP = {"zonebourse.com"}
 
 
-def _strategie_attente(url: str) -> str:
-    hote = (urlparse(url).hostname or "").removeprefix("www.")
-    return "domcontentloaded" if any(hote.endswith(d) for d in _DOMAINES_CHARGEMENT_RAPIDE) else "networkidle"
-
-
 def telecharger_avec_playwright(url: str, timeout_ms: int = 35_000) -> str:
     with _NAVIGATEURS_SIMULTANES, sync_playwright() as pw:
         navigateur = pw.chromium.launch(
             headless=True,
-            args=["--no-sandbox", "--disable-setuid-sandbox",
+            chromium_sandbox=True,
+            proxy=reseau.proxy_navigateur(),
+            args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                   "--disable-blink-features=AutomationControlled",
                   "--disable-gpu", "--disable-extensions"],
         )
@@ -377,7 +376,7 @@ def _charger_page(navigateur, url: str, timeout_ms: int) -> str:
             document.cookie = "euconsent-v2=1; path=/";
             document.cookie = "cookieconsent_status=dismiss; path=/";
         """)
-        reponse = page.goto(url, wait_until=_strategie_attente(url), timeout=timeout_ms)
+        reponse = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
         if reponse and reponse.status in _CODES_PAYWALL:
             raise ErreurPaywall(f"Playwright HTTP {reponse.status} pour {url}")
         hote = (urlparse(url).hostname or "").removeprefix("www.")
@@ -416,23 +415,26 @@ def _contenu_parasite(texte: str) -> bool:
 
 # ── Téléchargement HTML ───────────────────────────────────────────────────────
 def telecharger_html(url: str, cache: Optional[dict] = None) -> str:
+    reseau.exiger_lien_autorise(url)
     if cache and url in cache:
         return cache[url]
 
     hote = (urlparse(url).hostname or "").removeprefix("www.")
     if hote in _DOMAINES_BLOQUES_IP:
-        raise ValueError(f"Domaine bloqué par IP : {hote}")
+        raise DomaineBloque(f"Domaine bloqué par IP : {hote}")
 
     html: Optional[str] = None
     try:
-        reponse = _SESSION.get(url, timeout=15)
+        reponse = _SESSION.get(url, timeout=15, proxies=reseau.proxies())
+        if getattr(reponse, "headers", {}).get(reseau.ENTETE_BLOQUE):
+            raise reseau.LienInterdit(f"Redirection interne refusée : {url[:200]}")
         if reponse.status_code in _CODES_PAYWALL:
             raise ErreurPaywall(f"HTTP {reponse.status_code}")
         reponse.raise_for_status()
         html = reponse.text
         if _page_bloquee(html):
             raise ValueError("Anti-bot détecté")
-    except ErreurPaywall:
+    except (ErreurPaywall, reseau.LienInterdit):
         raise
     except Exception:
         html = telecharger_avec_playwright(url)
@@ -466,9 +468,8 @@ def _extraire_texte(url: str, html: str) -> Optional[str]:
 
 # ── Paywall proxies ───────────────────────────────────────────────────────────
 def _get_proxy(url_proxy: str, timeout: int = 15) -> str:
-    import urllib3
-    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-    reponse = requests.Session().get(url_proxy, timeout=timeout, allow_redirects=True, verify=False)
+    reponse = requests.Session().get(url_proxy, timeout=timeout, allow_redirects=True,
+                                     proxies=reseau.proxies())
     if reponse.status_code == 429:
         raise requests.HTTPError(f"429 Rate limit", response=reponse)
     reponse.raise_for_status()
@@ -543,15 +544,32 @@ def _afficher_rapport() -> None:
 
 
 # ── Phase 1 : récupération des titres RSS ────────────────────────────────────
+def _dans_la_fenetre(dt: datetime, maintenant: datetime) -> bool:
+    """production : depuis la veille 06:01 UTC ; dev : uniquement la veille."""
+    if MODE == "production":
+        limite = (maintenant - timedelta(days=1)).replace(hour=6, minute=1, second=0, microsecond=0)
+        return limite <= dt <= maintenant + AVANCE_TOLEREE
+    if MODE == "dev":
+        return dt.date() == (maintenant - timedelta(days=1)).date()
+    return True
+
+
+def _lire_flux(url: str):
+    reponse = _SESSION.get(url, timeout=TIMEOUT_FLUX, proxies=reseau.proxies())
+    reponse.raise_for_status()
+    return feedparser.parse(reponse.content)
+
+
 def _recuperer_titres_flux(elements: list[dict]) -> list[dict]:
     """Récupère les titres RSS d'une liste de sources, sans télécharger le contenu."""
     articles = []
     for element in elements:
         try:
-            flux = feedparser.parse(element["lien"])
-        except Exception:
+            flux = _lire_flux(element["lien"])
+        except Exception as e:
+            log.warning(f"Flux {element['lien']} ignoré : {e}")
             continue
-        
+
         source = element.get("source") or (urlparse(element["lien"]).hostname or element["lien"])
 
         for entree in flux.entries:
@@ -564,7 +582,7 @@ def _recuperer_titres_flux(elements: list[dict]) -> list[dict]:
                     or entree.get("content", [{}])[0].get("value", "")
                     or ""
                 )
-                if not lien:
+                if not reseau.lien_autorise(lien):
                     continue
 
                 
@@ -578,24 +596,8 @@ def _recuperer_titres_flux(elements: list[dict]) -> list[dict]:
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
 
-                maintenant = datetime.now(timezone.utc)
-
-                if MODE == "production":
-                    limite = (maintenant - timedelta(days=1)).replace(
-                        hour=6,
-                        minute=1,
-                        second=0,
-                        microsecond=0
-                    )
-
-                    if dt < limite or dt > maintenant:
-                        continue
-
-                elif MODE == "dev":
-                    hier = (maintenant - timedelta(days=1)).date()
-
-                    if dt.date() != hier:
-                        continue
+                if not _dans_la_fenetre(dt, datetime.now(timezone.utc)):
+                    continue
 
                 articles.append({
                     "titre":       titre,
@@ -636,6 +638,14 @@ def recuperer_articles_du_jour() -> list[dict]:
     return tous
 
 # ── Phase 2 : téléchargement des articles sélectionnés ───────────────────────
+def _resultat(article: dict, contenu: Optional[str]) -> Optional[dict]:
+    """Article enrichi et compté comme réussi ; None sans contenu."""
+    if not contenu:
+        return None
+    _enregistrer_stat(article["lien"], succes=True)
+    return {"titre": article["titre"], "url": article["lien"], "contenu": contenu, "source": article["source"]}
+
+
 def _telecharger_article(article: dict, cache: dict) -> Optional[dict]:
     """
     Télécharge et extrait le contenu d'un article.
@@ -643,54 +653,20 @@ def _telecharger_article(article: dict, cache: dict) -> Optional[dict]:
     Retourne le dict enrichi avec 'contenu', ou None si échec.
     """
     url = article["lien"]
+    resultat = None
     try:
-        html = telecharger_html(url, cache=cache)
-        contenu = _extraire_texte(url, html)
-        if contenu:
-            _enregistrer_stat(url, succes=True)
-            return {                      
-                "titre":   article["titre"],
-                "url":     article["lien"],
-                "contenu": contenu,
-                "source":  article["source"],
-            }
-
+        resultat = _resultat(article, _extraire_texte(url, telecharger_html(url, cache=cache)))
     except ErreurPaywall:
-        contenu = _contourner_paywall(article["titre"], url)
-        if contenu:
-            _enregistrer_stat(url, succes=True)
-            return {                      
-                "titre":   article["titre"],
-                "url":     article["lien"],
-                "contenu": contenu,
-                "source":  article["source"],
-            }
-
-        contenu = _nettoyer_resume_rss(article.get("description", ""))
-        if contenu:
-            _enregistrer_stat(url, succes=True)
-            return {                      
-                "titre":   article["titre"],
-                "url":     article["lien"],
-                "contenu": contenu,
-                "source":  article["source"],
-            }
-
+        resultat = (_resultat(article, _contourner_paywall(article["titre"], url))
+                    or _resultat(article, _nettoyer_resume_rss(article.get("description", ""))))
+    except DomaineBloque:
+        resultat = _resultat(article, _nettoyer_resume_rss(article.get("description", "")))
     except Exception as e:
-        msg = str(e)
-        if "Domaine bloqué par IP" in msg:
-            contenu = _nettoyer_resume_rss(article.get("description", ""))
-            if contenu:
-                _enregistrer_stat(url, succes=True)
-                return {                      
-                    "titre":   article["titre"],
-                    "url":     article["lien"],
-                    "contenu": contenu,
-                    "source":  article["source"],
-                }
+        log.debug("Échec %s : %s", url, e)
 
-    _enregistrer_stat(url, succes=False, raison="contenu vide")
-    return None
+    if resultat is None:
+        _enregistrer_stat(url, succes=False, raison="contenu vide")
+    return resultat
 
 
 def telecharger_et_enregistrer(
@@ -715,7 +691,11 @@ def telecharger_et_enregistrer(
             for article in a_telecharger
         }
         for futur in as_completed(futurs):
-            resultat = futur.result()
+            try:
+                resultat = futur.result()
+            except Exception as e:
+                log.error(f"Article ignoré {futurs[futur]['lien']} : {e}")
+                continue
             if resultat:
                 articles_ok.append(resultat)
 

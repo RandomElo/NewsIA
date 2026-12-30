@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 import pytest
 
-from test_integration import analyse_toleree, monde, verifier_publication  # noqa: F401 (fixtures)
+from test_integration import monde, verifier_publication  # noqa: F401 (fixtures)
 from traitements import main, veille
 from traitements.bdd import connexion
 
@@ -39,7 +39,7 @@ def sous_role(base_reelle, monkeypatch):
     return prendre
 
 
-def test_chaine_du_soir_sous_role_restreint(monde, analyse_toleree, sous_role):
+def test_chaine_du_soir_sous_role_restreint(monde, sous_role):
     admin, notifications = monde
     sous_role("newsia_traitements")
     main.lancer()

@@ -22,6 +22,7 @@ from traitements.bdd.connexion import get_connection
 from traitements.config.veille import AGE_MAX_JOURS, CONSERVATION_JOURS, MAX_PAR_PASSAGE, PAR_SOURCE, SOURCES
 from traitements.journal import log
 from traitements.llm.client import appeler_chat
+from traitements.rss import reseau
 
 MODEL = os.getenv("VEILLE_MODELE", "gpt-6-luna")
 LONGUEUR_EXTRAIT = 2500  # caractères de l'article envoyés au LLM
@@ -100,7 +101,7 @@ def lire_sources() -> list[dict]:
         candidats = []
         for e in flux.entries:
             lien, titre, dt = e.get("link"), (e.get("title") or "").strip(), date_entree(e)
-            if not lien or not lien.lower().startswith(("http://", "https://")) or not titre or not dt or dt < limite:
+            if not reseau.lien_autorise(lien or "") or not titre or not dt or dt < limite:
                 continue
             description = e.get("summary") or e.get("description") or ""
             candidats.append({
@@ -171,14 +172,16 @@ def trier(articles: list[dict]) -> tuple[list[dict], list[dict]]:
 def extraire_article(article: dict) -> str:
     """Texte de la page d'origine ; la description du flux si la page est illisible."""
     try:
-        r = requests.get(article["url"], timeout=15, headers={"User-Agent": "Mozilla/5.0 NewsIA-veille"})
+        reseau.exiger_lien_autorise(article["url"])
+        r = requests.get(article["url"], timeout=15, headers={"User-Agent": "Mozilla/5.0 NewsIA-veille"},
+                         proxies=reseau.proxies())
         r.raise_for_status()
         soupe = BeautifulSoup(r.content, "html.parser")
         zone = soupe.find("article") or soupe.find("main") or soupe
         texte = " ".join(p.get_text(" ", strip=True) for p in zone.find_all("p"))
         if len(texte) > len(article["description"]):
             return nettoyer_texte(texte)
-    except requests.RequestException as e:
+    except (requests.RequestException, reseau.LienInterdit) as e:
         log.warning(f"Veille : page illisible {article['url']} : {e}")
     return article["description"]
 

@@ -39,7 +39,10 @@ def rag_pour_tous_les_clusters(analyse: dict) -> list[dict]:
         if not topic:
             continue
 
-        resultats.append(rag_pour_cluster(topic))
+        resultat = rag_pour_cluster(topic)
+        if topic.get("suite_de"):
+            resultat["suite_de"] = topic["suite_de"]
+        resultats.append(resultat)
 
     log.info(f"RAG : {len(resultats)} sujets, {sum(len(r['articles']) for r in resultats)} articles trouvés")
     return resultats

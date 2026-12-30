@@ -18,7 +18,7 @@ def envoyer_notification(titre: str, message: str, tags: list[str] | None = None
     try:
         requests.post(
             "https://ntfy.sh/",
-            json={"topic": NTFY_TOPIC, "title": titre, "message": message, "tags": tags or []},
+            json={"topic": NTFY_TOPIC, "title": titre, "message": message[:1500], "tags": tags or []},
             timeout=15,
         ).raise_for_status()
     except requests.RequestException as e:

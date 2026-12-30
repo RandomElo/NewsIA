@@ -9,11 +9,15 @@ import sys
 
 import requests
 
+from traitements.journal import log
+
+LIMITE_DISCORD = 1500
+
 
 def main() -> None:
     webhook = os.getenv("DISCORD_WEBHOOK")
     if not webhook:
-        print("Pas de DISCORD_WEBHOOK, alerte non envoyée.")
+        log.warning("Pas de DISCORD_WEBHOOK, alerte non envoyée.")
         return
     message = sys.argv[1] if len(sys.argv) > 1 else "Échec du traitement NewsIA"
     try:
@@ -23,12 +27,12 @@ def main() -> None:
                 "username": "Raspberry Pi",
                 "content": "@everyone",
                 "allowed_mentions": {"parse": ["everyone"]},
-                "embeds": [{"title": "NewsIA : problème", "description": message, "color": 15158332}],
+                "embeds": [{"title": "NewsIA : problème", "description": message[:LIMITE_DISCORD], "color": 15158332}],
             },
             timeout=15,
         ).raise_for_status()
     except requests.RequestException as e:
-        print(f"Alerte Discord non envoyée : {e}")
+        log.warning(f"Alerte Discord non envoyée : {e}")
 
 
 if __name__ == "__main__":

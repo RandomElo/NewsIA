@@ -97,44 +97,43 @@ F = {"lien": "http://flux.example/rss", "source": "Flux"}
 def test_fenetre_de_production(flux):
     debut = datetime(2026, 1, 14, 6, 1, tzinfo=timezone.utc)
     flux[F["lien"]] = flux_xml(
-        {"titre": "limite", "lien": "https://a/1", "date": debut},
-        {"titre": "trop vieux", "lien": "https://a/2", "date": debut - timedelta(minutes=2)},
-        {"titre": "récent", "lien": "https://a/3", "date": MAINTENANT - timedelta(minutes=1)},
-        {"titre": "futur lointain", "lien": "https://a/4", "date": MAINTENANT + timedelta(days=1)},
+        {"titre": "limite", "lien": "https://a.example/1", "date": debut},
+        {"titre": "trop vieux", "lien": "https://a.example/2", "date": debut - timedelta(minutes=2)},
+        {"titre": "récent", "lien": "https://a.example/3", "date": MAINTENANT - timedelta(minutes=1)},
+        {"titre": "futur lointain", "lien": "https://a.example/4", "date": MAINTENANT + timedelta(days=1)},
     )
     assert [a["titre"] for a in lire(F)] == ["limite", "récent"]
 
 
 def test_structure_des_articles(flux):
     date = MAINTENANT - timedelta(hours=1)
-    flux[F["lien"]] = flux_xml({"titre": "T", "lien": "https://a/1", "date": date, "desc": "Résumé"})
-    assert lire(F) == [{"titre": "T", "lien": "https://a/1", "source": "Flux", "description": "Résumé",
+    flux[F["lien"]] = flux_xml({"titre": "T", "lien": "https://a.example/1", "date": date, "desc": "Résumé"})
+    assert lire(F) == [{"titre": "T", "lien": "https://a.example/1", "source": "Flux", "description": "Résumé",
                         "date_pub": format_datetime(date)}]
 
 
 def test_sans_lien_ou_sans_date_ignore(flux):
-    flux[F["lien"]] = flux_xml({"date": MAINTENANT - timedelta(hours=1)}, {"lien": "https://a/2"})
+    flux[F["lien"]] = flux_xml({"date": MAINTENANT - timedelta(hours=1)}, {"lien": "https://a.example/2"})
     assert lire(F) == []
 
 
 def test_source_deduite_de_l_hote(flux):
-    flux[F["lien"]] = flux_xml({"lien": "https://a/1", "date": MAINTENANT - timedelta(hours=1)})
+    flux[F["lien"]] = flux_xml({"lien": "https://a.example/1", "date": MAINTENANT - timedelta(hours=1)})
     assert lire({"lien": F["lien"]})[0]["source"] == "flux.example"
 
 
 def test_flux_en_erreur_n_arrete_pas_les_autres(flux):
-    flux[F["lien"]] = flux_xml({"lien": "https://a/1", "date": MAINTENANT - timedelta(hours=1)})
+    flux[F["lien"]] = flux_xml({"lien": "https://a.example/1", "date": MAINTENANT - timedelta(hours=1)})
     assert len(lire({"lien": "http://panne.example/rss"}, F)) == 1
 
 
 def test_mode_dev_ne_garde_que_la_veille(flux, monkeypatch):
     monkeypatch.setattr(rss, "MODE", "dev")
-    flux[F["lien"]] = flux_xml({"titre": "hier", "lien": "https://a/1", "date": MAINTENANT - timedelta(days=1)},
-                               {"titre": "jour", "lien": "https://a/2", "date": MAINTENANT})
+    flux[F["lien"]] = flux_xml({"titre": "hier", "lien": "https://a.example/1", "date": MAINTENANT - timedelta(days=1)},
+                               {"titre": "jour", "lien": "https://a.example/2", "date": MAINTENANT})
     assert [a["titre"] for a in lire(F)] == ["hier"]
 
 
-@pytest.mark.xfail(reason="BUG V1 : les liens non http(s) ou vers le réseau interne ne sont pas filtrés", strict=True)
 @pytest.mark.parametrize("lien", ["file:///etc/passwd", "http://127.0.0.1:5432/", "http://192.168.0.1/",
                                   "http://[::1]/", "http://169.254.169.254/", "http://100.64.0.8/", "http://news.home/"])
 def test_liens_dangereux_ecartes(flux, lien):
@@ -183,18 +182,11 @@ def test_contenu_parasite():
     assert not rss._contenu_parasite("Un article normal")
 
 
-@pytest.mark.parametrize("url,attendu", [
-    ("https://www.theverge.com/x", "domcontentloaded"),
-    ("https://fr.investing.com/x", "domcontentloaded"),
-    ("https://boursorama.com/x", "domcontentloaded"),
-])
-def test_strategie_attente_domaines_rapides(url, attendu):
-    assert rss._strategie_attente(url) == attendu
-
-
-@pytest.mark.xfail(reason="Décision NI10 à appliquer : domcontentloaded partout", strict=True)
-def test_strategie_attente_domcontentloaded_partout():
-    assert rss._strategie_attente("https://exemple.org/x") == "domcontentloaded"
+@pytest.mark.parametrize("url", ["https://www.theverge.com/x", "https://exemple.org/x"])
+def test_attente_domcontentloaded_partout(url):
+    nav = FauxNavigateur()
+    rss._charger_page(nav, url, 1000)
+    assert nav.goto[1]["wait_until"] == "domcontentloaded"
 
 
 def test_nettoyer_resume_rss():
@@ -347,7 +339,6 @@ def test_get_proxy(session_requests):
         rss._get_proxy("https://12ft.io/x")
 
 
-@pytest.mark.xfail(reason="BUG m3 : vérification TLS désactivée sur les proxys", strict=True)
 def test_get_proxy_verifie_tls(session_requests):
     rss._get_proxy("https://12ft.io/x")
     assert session_requests[1][0].get("verify", True) is True
@@ -383,11 +374,11 @@ def test_article_paywall(monkeypatch, proxy, contenu):
 
 
 def test_article_domaine_bloque_utilise_le_resume_rss(monkeypatch):
-    monkeypatch.setattr(rss, "telecharger_html", leve(ValueError("Domaine bloqué par IP : x")))
+    monkeypatch.setattr(rss, "telecharger_html", leve(rss.DomaineBloque("x")))
     assert rss._telecharger_article(ARTICLE, {}) == attendu(("mot " * 40).strip())
 
 
-@pytest.mark.parametrize("erreur", [RuntimeError("hs"), rss.ErreurPaywall("403"), ValueError("Domaine bloqué par IP")])
+@pytest.mark.parametrize("erreur", [RuntimeError("hs"), rss.ErreurPaywall("403"), rss.DomaineBloque("x")])
 def test_article_perdu(monkeypatch, erreur):
     monkeypatch.setattr(rss, "telecharger_html", leve(erreur))
     monkeypatch.setattr(rss, "_contourner_paywall", lambda t, u: None)
@@ -421,7 +412,6 @@ def test_ne_telecharge_que_la_selection(monkeypatch, insertion):
     assert insertion == [[{"url": "u1"}]]
 
 
-@pytest.mark.xfail(reason="BUG M4 : une exception dans un thread arrête tout le téléchargement", strict=True)
 def test_un_article_en_erreur_n_arrete_pas(monkeypatch, insertion):
     def telecharger(a, c):
         if a["lien"] == "u1":
@@ -641,7 +631,6 @@ def test_proxy_paywall_suit_les_redirections(session_requests):
     assert session_requests[1][0]["allow_redirects"] is True
 
 
-@pytest.mark.xfail(reason="BUG V1 / V2 : Chromium sans proxy filtrant ni sandbox", strict=True)
 def test_chromium_filtre_et_sandbox(monkeypatch):
     etat = faux_playwright(monkeypatch)
     rss.telecharger_avec_playwright("https://exemple.org/a")
@@ -652,7 +641,6 @@ def test_chromium_filtre_et_sandbox(monkeypatch):
     assert not {"--no-sandbox", "--disable-setuid-sandbox"} & set(options["args"])
 
 
-@pytest.mark.xfail(reason="BUG V1 : requêtes d'articles sans proxy filtrant", strict=True)
 def test_requetes_par_le_proxy_filtrant(monkeypatch, session_requests):
     vus = []
     monkeypatch.setattr(rss._SESSION, "get", lambda u, **k: vus.append(k) or reponse(page()))
@@ -660,3 +648,25 @@ def test_requetes_par_le_proxy_filtrant(monkeypatch, session_requests):
     rss._get_proxy("https://12ft.io/x")
     for k in (vus[0], session_requests[1][0]):
         assert k["proxies"]["https"].startswith("http://127.0.0.1:")
+
+
+def test_flux_lu_avec_un_delai_maximal(monkeypatch):
+    vus = []
+    monkeypatch.setattr(rss._SESSION, "get", lambda u, **k: vus.append(k) or reponse(flux_xml()))
+    lire(F)
+    assert vus[0]["timeout"] == rss.TIMEOUT_FLUX
+
+
+def test_horloge_en_avance_toleree(flux):
+    flux[F["lien"]] = flux_xml({"lien": "https://a.example/1", "date": MAINTENANT + timedelta(hours=1)},
+                               {"titre": "x", "lien": "https://a.example/2", "date": MAINTENANT + timedelta(hours=3)})
+    assert [a["lien"] for a in lire(F)] == ["https://a.example/1"]
+
+
+def test_capture_de_debug_hors_du_dossier_courant(zonebourse, tmp_path, monkeypatch):
+    dossier = tmp_path / "debug"
+    dossier.mkdir()
+    monkeypatch.setenv("DEBUG_DIR", str(dossier))
+    zonebourse(FauxZoneBourse(page(), echec_chargement=True))
+    assert rss._recuperer_article_principal_zonebourse() is None
+    assert (dossier / "debug_timeout.png").exists() and not (tmp_path / "debug_timeout.png").exists()

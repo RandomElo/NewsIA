@@ -13,7 +13,7 @@ import requests
 from traitements import hebdo, main, periode, regenerer_embeddings, veille
 from traitements.bdd import (communs, enregistrementArticle, enregistrementCluster, enregistrementResumes,
                              rechercheVectorielle, resumesPrecedents)
-from traitements.llm import analyseCluster, client
+from traitements.llm import client
 from traitements.rss import rss
 
 
@@ -137,7 +137,6 @@ def test_regenerer_sql(base_reelle, monkeypatch):
     assert base_reelle("SELECT url, embedding::real[] FROM articles ORDER BY url") == [("u1", [2.0]), ("u2", None)]
 
 
-@pytest.mark.xfail(reason="BUG M2 : cluster_id 'zonebourse-force' texte dans une colonne entière", strict=True)
 def test_resume_zonebourse_enregistre(base_reelle):
     cluster = main.construire_cluster_force_zonebourse([{"id": 1}], [])
     enregistrementResumes.enregistrement_resumes([
@@ -202,15 +201,6 @@ def monde(base_reelle, monkeypatch):
     return base_reelle, notifications
 
 
-@pytest.fixture
-def analyse_toleree(monkeypatch):
-    """Contourne le bug C1 tant qu'il existe, sans masquer la version corrigée."""
-    reelle = analyseCluster.analyser_clusters
-    import inspect
-    if len(inspect.signature(reelle).parameters) == 1:
-        monkeypatch.setattr(main, "analyser_clusters", lambda c, p=None: reelle(c))
-
-
 def verifier_publication(sql, notifications):
     resumes = sql("SELECT r.titre, r.resume, r.prix, r.nb_articles_rss, count(ca.article_id) FROM resumes r "
                   "JOIN cluster_articles ca ON ca.cluster_id = r.cluster_id_fk GROUP BY r.id ORDER BY r.titre")
@@ -223,13 +213,7 @@ def verifier_publication(sql, notifications):
     assert len(notifications) == 1 and "2 résumés" in notifications[0][1]
 
 
-def test_chaine_du_soir(monde, analyse_toleree):
-    sql, notifications = monde
-    main.lancer()
-    verifier_publication(sql, notifications)
-
-
-def test_chaine_du_soir_panne_llm_ne_supprime_rien(monde, analyse_toleree, monkeypatch):
+def test_chaine_du_soir_panne_llm_ne_supprime_rien(monde, monkeypatch):
     sql, notifications = monde
     normal = client._session.post
 
@@ -246,6 +230,7 @@ def test_chaine_du_soir_panne_llm_ne_supprime_rien(monde, analyse_toleree, monke
     assert notifications == []
 
 
-@pytest.mark.xfail(reason="BUG C1 : le traitement du soir lève TypeError", strict=True, raises=TypeError)
-def test_chaine_du_soir_sans_contournement(monde):
+def test_chaine_du_soir(monde):
+    sql, notifications = monde
     main.lancer()
+    verifier_publication(sql, notifications)

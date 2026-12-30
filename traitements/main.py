@@ -16,6 +16,10 @@ import time
 
 import requests
 
+# cluster_id des résumés ZoneBourse (colonne entière ; 0 = bilan de la semaine)
+CLUSTER_ZONEBOURSE = -1
+
+
 def recuperer_articles_bdd() -> list[dict]:
     conn = get_connection()
     cursor = conn.cursor()
@@ -61,9 +65,9 @@ def construire_cluster_force_zonebourse(articles: list[dict], resumes_precedents
     """
     if not articles:
         return None
-    precedent = next((r for r in resumes_precedents if r["cluster_id"] == "zonebourse-force"), None)
+    precedent = next((r for r in resumes_precedents if r["cluster_id"] == CLUSTER_ZONEBOURSE), None)
     return {
-        "cluster_id": "zonebourse-force",
+        "cluster_id": CLUSTER_ZONEBOURSE,
         "titre": "Tour d'horizon ZoneBourse",
         "questions": [],
         "articles": articles,
@@ -99,14 +103,19 @@ def lancer(titre_notification: str = "NewsIA : résumés du jour prêts") -> Non
     urls_selectionnees = set()
     for topic in analyse["clusters"]:
         for cid in topic["cluster_ids"]:
-            for article in clusters.get(int(cid), []):
+            # Le LLM peut inventer un numéro : on ignore ce qui ne désigne aucun cluster
+            numero = int(cid) if str(cid).strip().isdigit() else None
+            if numero not in clusters:
+                log.warning(f"[!] Numéro de cluster inconnu ignoré : {cid!r}")
+                continue
+            for article in clusters[numero]:
                 urls_selectionnees.add(article["lien"])
 
     telecharger_et_enregistrer(articles_rss, urls_selectionnees)
 
     rag_resultats = rag_pour_tous_les_clusters(analyse)
     joindre_resumes_precedents(rag_resultats, resumes_precedents)
-    resumes =resumer_tous_les_clusters(rag_resultats, analyse["cout"], len(articles_rss))
+    resumes = resumer_tous_les_clusters(rag_resultats, analyse["cout"], len(articles_rss))
 
     articles_zb = recuperer_articles_zonebourse_du_jour()
     cluster_zb = construire_cluster_force_zonebourse(articles_zb, resumes_precedents)

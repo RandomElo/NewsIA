@@ -107,7 +107,8 @@ def test_batches_limites_a_1000_textes():
 
 def test_embedder_conserve_l_ordre_d_entree(embeddings_factices):
     textes = ["a", "a" * 100000, "aaa", "a" * 90000]
-    assert communs.embedder_textes(textes) == [[float(len(t))] for t in textes]
+    limite = communs.MAX_TOKENS * 4
+    assert communs.embedder_textes(textes) == [[float(min(len(t), limite))] for t in textes]
 
 
 def test_embedder_liste_vide(embeddings_factices):
@@ -119,7 +120,6 @@ def test_generer_embedding(embeddings_factices):
     assert communs.generer_embedding("abcd") == [4.0]
 
 
-@pytest.mark.xfail(reason="BUG M3 : un texte trop long produit un batch vide envoyé à l'API", strict=True)
 def test_texte_trop_long_sans_batch_vide():
     assert all(communs.dispatch_batches(["a" * (communs.MAX_TOKENS * 4 + 8)]))
 
