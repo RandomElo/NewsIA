@@ -22,7 +22,7 @@ function Contenu() {
         <HomeScreen />
       </View>
       <View style={[styles.ecran, onglet !== 'veille' && styles.cache]}>
-        <VeilleScreen actif={onglet === 'veille'} />
+        <VeilleScreen />
       </View>
       <View style={[styles.barre, { paddingBottom: insets.bottom }]}>
         {ONGLETS.map(({ id, nom, Icone }) => {

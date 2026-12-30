@@ -111,36 +111,22 @@ app.get("/collectes/:date", async (req, res) => {
     }
 });
 
-// Veille technologique : articles des 7 derniers jours (titre et description déjà traduits),
-// regroupés par catégorie, du plus récent au plus ancien. Table remplie par traitements/veille.py.
-const NOMS_CATEGORIES = {
-    ia: "Intelligence artificielle",
-    securite: "Cybersécurité",
-    web: "Développement web",
-    outils: "Outils et infrastructure",
-};
+// Veille technologique : articles retenus des 7 derniers jours (titre et résumé en français),
+// en une seule liste du plus récent au plus ancien. Table remplie par traitements/veille.py.
 app.get("/veille", async (req, res) => {
     try {
-        const lignes = await bdd.query(
-            `SELECT categorie, titre, description, url, source,
+        const articles = await bdd.query(
+            `SELECT titre, description, url, source,
                     to_char(date_publication, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS date
              FROM veille_articles
-             WHERE date_publication >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'
+             WHERE statut = 'retenu' AND date_publication >= (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'
              ORDER BY date_publication DESC`,
             { type: QueryTypes.SELECT },
         );
-        const parCategorie = new Map(Object.keys(NOMS_CATEGORIES).map(id => [id, []]));
-        for (const { categorie, ...article } of lignes) {
-            if (!parCategorie.has(categorie)) parCategorie.set(categorie, []);
-            parCategorie.get(categorie).push(article);
-        }
-        const categories = [...parCategorie]
-            .filter(([, articles]) => articles.length)
-            .map(([id, articles]) => ({ id, nom: NOMS_CATEGORIES[id] ?? id, nbArticles: articles.length, articles }));
-        res.json({ categories });
+        res.json({ articles });
     } catch (e) {
-        // Table pas encore créée (veille jamais lancée) : liste vide plutôt qu'une erreur
-        if (e.parent?.code === "42P01") return res.json({ categories: [] });
+        // Table ou colonne pas encore créée (veille pas encore lancée) : liste vide plutôt qu'une erreur
+        if (["42P01", "42703"].includes(e.parent?.code)) return res.json({ articles: [] });
         res.status(500).json({ error: e.message });
     }
 });

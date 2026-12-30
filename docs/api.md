@@ -133,12 +133,12 @@ Le suivi a commencé le 08/10/2026 : les jours précédents renvoient `nbCollect
 
 ## `GET /veille`
 
-Articles de veille technologique des 7 derniers jours, regroupés par catégorie (ia, securite, web, outils).
-Titre et description sont traduits en français ; pas de résumé, `url` mène à l'article d'origine.
+Articles de veille technologique des 7 derniers jours, en une seule liste du plus récent au plus ancien.
+Seuls les articles jugés intéressants sont renvoyés, avec un titre et un résumé (`description`) en français ;
+`url` mène à l'article d'origine.
 Remplie deux fois par jour (7 h et 19 h) par `traitements/veille.py` ; liste vide tant que la veille n'a jamais tourné.
 
 ```json
-{ "categories": [ { "id": "ia", "nom": "Intelligence artificielle", "nbArticles": 5,
-    "articles": [ { "titre": "...", "description": "...", "url": "https://...", "source": "OpenAI",
-                    "date": "2026-12-23T00:00:00Z" } ] } ] }
+{ "articles": [ { "titre": "...", "description": "...", "url": "https://...", "source": "IT-Connect",
+                  "date": "2026-12-23T00:00:00Z" } ] }
 ```
