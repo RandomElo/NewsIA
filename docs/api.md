@@ -1,6 +1,7 @@
 # API NewsIA
 
-Service `news-api` (Node.js + Express, `api/serveur.js`), port `8100`. Trois routes : `GET /resumes/:date`,
+Service `news-api` (Node.js + Express, `api/serveur.js`), derrière Caddy sous `http://news.home` (le port `8100` n'est ouvert que
+sur la Raspberry elle-même). Trois routes : `GET /resumes/:date`,
 `GET /collectes/:date` et `GET /veille`. L'API ne fait que lire la base :
 les résumés sont produits chaque soir à 23 h 50 par `traitements/main.py`.
 
@@ -20,7 +21,7 @@ Paris, soit 21 h 50 ou 22 h 50 UTC : les résumés d'un soir sont donc bien ratt
 ### Exemple
 
 ```bash
-curl http://192.168.1.31:8100/resumes/2026-10-06
+curl http://news.home/resumes/2026-10-06
 ```
 
 ```json
@@ -64,7 +65,8 @@ génération (colonne `resumes.nb_articles_rss`) au lieu d'être recompté par l
 
 | Code  | Corps                    | Cas |
 | ----- | ------------------------ | --- |
-| `500` | `{ "error": "message" }` | Erreur base de données, ou date mal formée. |
+| `400` | `{ "error": "Date attendue au format AAAA-MM-JJ" }` | Date mal formée ou inexistante. |
+| `500` | `{ "error": "Erreur interne" }` | Erreur base de données (détail dans `docker logs news-api`). |
 
 ### Historique du format
 
@@ -89,7 +91,7 @@ bien comptée dans sa journée, alors qu'en UTC elle tomberait la veille.
 ### Exemple
 
 ```bash
-curl http://192.168.1.31:8100/collectes/2026-10-09
+curl http://news.home/collectes/2026-10-09
 ```
 
 ```json
@@ -129,7 +131,7 @@ Le suivi a commencé le 08/10/2026 : les jours précédents renvoient `nbCollect
 | Code  | Corps                    | Cas |
 | ----- | ------------------------ | --- |
 | `400` | `{ "error": "Date attendue au format AAAA-MM-JJ" }` | Date mal formée. |
-| `500` | `{ "error": "message" }` | Erreur base de données. |
+| `500` | `{ "error": "Erreur interne" }` | Erreur base de données. |
 
 ## `GET /veille`
 
@@ -142,3 +144,8 @@ Remplie deux fois par jour (7 h et 19 h) par `traitements/veille.py` ; liste vid
 { "articles": [ { "titre": "...", "description": "...", "url": "https://...", "source": "IT-Connect",
                   "date": "2026-12-23T00:00:00Z" } ] }
 ```
+
+## Limites
+
+Toutes les routes : au plus 300 requêtes par minute (`429` au-delà), réponses compressées. `/resumes` et
+`/veille` sont en cache 5 minutes (`Cache-Control: public, max-age=300`).

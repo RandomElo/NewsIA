@@ -262,14 +262,16 @@ jamais `localhost` ni une IP. Les variables de Postgres et les clés OpenAI / Vo
 | `embedding`       | `vector(1024)` | Embedding Voyage 4 du titre + contenu |
 | `embedding_titre` | `vector(1024)` | Embedding Voyage 4 du titre seul      |
 
-Index : HNSW sur `embedding`, btree sur `source` et `date_ajout`.
+Le schéma est versionné dans `db/migrations/` (rejouables, à appliquer dans l'ordre).
+
+Index : HNSW sur `embedding`, btree sur `date_ajout`, `resumes.date_resume`, `collectes.date_collecte`.
 
 ### Table `clusters`
 
 | Colonne    | Type        | Description                                |
 | ---------- | ----------- | ------------------------------------------ |
 | `id`       | `SERIAL`    | Clé primaire                               |
-| `topic_id` | `TEXT`      | Identifiant GPT du topic (ex: "1", "2", …) |
+| `topic_id` | `INTEGER`   | Identifiant GPT du topic (ex: "1", "2", …) |
 | `titre`    | `TEXT`      | Titre journalistique généré par GPT        |
 | `date_run` | `TIMESTAMP` | Date d'insertion (horodatage du run)       |
 
@@ -287,7 +289,7 @@ Clé primaire composite `(cluster_id, article_id)`. Cascade sur suppression du c
 | Colonne         | Type      | Description              |
 | --------------- | --------- | ------------------------ |
 | `id`            | `SERIAL`  | Clé primaire             |
-| `cluster_id`    | `TEXT`    | Identifiant GPT du topic |
+| `cluster_id`    | `INTEGER` | Identifiant GPT du topic (-1 ZoneBourse, 0 bilan) |
 | `titre`         | `TEXT`    | Titre du cluster         |
 | `resume`        | `TEXT`    | Résumé généré par GPT    |
 | `cluster_id_fk` | `INTEGER` | FK → `clusters(id)`      |
@@ -314,18 +316,6 @@ c'est elle qui permet de savoir combien d'articles ont été récupérés au fil
 | `date_collecte`    | `TIMESTAMP` | Heure de la collecte (UTC), index btree |
 | `nb_articles_flux` | `INTEGER`   | Articles du jour renvoyés par les flux à ce passage (doublons d'un passage à l'autre compris) |
 | `nb_nouveaux`      | `INTEGER`   | Articles réellement ajoutés en base à ce passage |
-
-Créée le 08/10/2026 :
-
-```sql
-CREATE TABLE collectes (
-    id SERIAL PRIMARY KEY,
-    date_collecte TIMESTAMP NOT NULL DEFAULT now(),
-    nb_articles_flux INTEGER NOT NULL,
-    nb_nouveaux INTEGER NOT NULL
-);
-CREATE INDEX collectes_date_collecte_idx ON collectes (date_collecte);
-```
 
 L'API expose ce suivi : `GET /collectes/:date` (détail dans [`docs/api.md`](docs/api.md)).
 
@@ -355,7 +345,7 @@ avant NewsIA.
 | ------------------ | ------------------------------------------------------------------------ | ------------------------------ |
 | `commun-postgres`  | PostgreSQL 17 + `pgvector` (dans `../commun`), base `projets`            | `5432`                         |
 | `commun-litellm`   | Proxy LiteLLM (dans `../commun`) : `gpt-6-luna` et embeddings Voyage     | `4000`                         |
-| `news-api`         | API Node.js (`serveur.js`), lit les données pour le front                | `8100`                         |
+| `news-api`         | API Node.js (`serveur.js`), lit les données pour le front                | `127.0.0.1:8100` (Caddy)       |
 | `news-traitements` | Cron (Python + Playwright + xvfb) qui exécute `collecte.py` et `main.py` | _(aucun, pas de serveur HTTP)_ |
 
 Chaque service est construit à partir de son propre `Dockerfile` (`api/Dockerfile`,
@@ -413,7 +403,7 @@ la commande directement, comme le ferait le cron :
 **Collecte RSS (`collecte.py`) — en interactif, pour voir les logs en direct :**
 
 ```bash
-docker exec -it news-traitements bash -c "cd /app && xvfb-run -a python -m traitements.rss.collecte"
+docker exec -it -u newsia news-traitements bash -c "cd /app && xvfb-run -a python -m traitements.rss.collecte"
 ```
 
 ⚠️ En mode interactif (`-it`), un `Ctrl+C` interrompt réellement le script (utile pour tester,
@@ -422,18 +412,41 @@ risqué si tu veux le laisser aller au bout).
 **Collecte RSS — en arrière-plan, pour la laisser tourner sans risque d'interruption :**
 
 ```bash
-docker exec -d news-traitements bash -c "cd /app && xvfb-run -a python -m traitements.rss.collecte >> /var/log/cron.log 2>&1"
+docker exec -d -u newsia news-traitements bash -c "cd /app && xvfb-run -a python -m traitements.rss.collecte >> /var/log/cron.log 2>&1"
 docker logs -f news-traitements   # suit la progression ; Ctrl+C ici arrête juste le suivi, pas le script
 ```
 
 **Traitement complet (`main.py`) — clustering, RAG, résumés :**
 
 ```bash
-docker exec -it news-traitements bash -c "cd /app && python -m traitements.main"
+docker exec -it -u newsia news-traitements bash -c "cd /app && python -m traitements.main"
 ```
 
 _(pas besoin de `xvfb-run` ici : `main.py` ne fait pas de scraping Playwright, contrairement à
 `collecte.py` qui en a besoin pour ZoneBourse)_
+
+Toujours avec `-u newsia` : Chromium refuse de démarrer en root avec sa sandbox.
+
+### Sécurité des conteneurs et des liens
+
+L'API tourne sous l'utilisateur `node`, les tâches cron sous `newsia` (seul le démon cron reste root), sans
+nouvelles capacités. Chromium garde sa sandbox grâce à `traitements/seccomp-chromium.json`. Les articles sont
+téléchargés à travers un proxy local (`rss/reseau.py`) qui refuse toute adresse non publique, redirections
+comprises.
+
+### Dépendances
+
+Versions et empreintes figées dans `traitements/requirements.txt`, généré depuis `requirements.in` par
+`bash traitements/figer.sh`. Les images de base sont épinglées par empreinte dans les Dockerfiles.
+
+### Tests
+
+`bash tests/lancer.sh` (API, traitements dans la même image Python que la production, appli mobile) et
+`bash tests/images.sh` (construction et démarrage des images).
+
+### Rôles Postgres
+
+`db/roles.sql` crée un rôle par service ; renseigner ensuite `BDD_URL_API` et `BDD_URL_TRAITEMENTS`.
 
 ### Ouvrir un shell dans un conteneur (debug)
 
@@ -459,7 +472,7 @@ s'inquiéter du temps de build à chaque petite modif.
 
 ## Application mobile — React Native
 
-Une app **React Native** consomme l'API (`news-api`, port `8100`) pour permettre la lecture des
+Une app **React Native** consomme l'API (`news-api`, par `http://news.home`) pour permettre la lecture des
 résumés et des sources sur mobile.
 
 <img src="./apercu_app.jpg" alt="Screenshot de l'app NewsIA" width="300">

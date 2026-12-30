@@ -557,6 +557,10 @@ def _dans_la_fenetre(dt: datetime, maintenant: datetime) -> bool:
 
 def _lire_flux(url: str):
     reponse = _SESSION.get(url, timeout=TIMEOUT_FLUX, proxies=reseau.proxies())
+    if reponse.status_code >= 400 and reponse.status_code != reseau.STATUT_BLOQUE:
+        # Certains sites (Schneier) refusent le client qui imite un navigateur, pas un lecteur de flux
+        reponse = requests.get(url, timeout=TIMEOUT_FLUX, proxies=reseau.proxies(),
+                               headers={"User-Agent": feedparser.USER_AGENT})
     reponse.raise_for_status()
     return feedparser.parse(reponse.content)
 

@@ -292,6 +292,14 @@ describe("durcissement", () => {
         }
     });
 
+    it("compte la limite par appareil annoncé par Caddy, sans croire le reste de l'en-tête", async () => {
+        const restant = async (xff) => Number(
+            /r=(\d+)/.exec((await request(app).get("/").set("X-Forwarded-For", xff)).headers.ratelimit)[1]);
+        const premier = await restant("192.168.1.50");
+        expect(await restant("1.2.3.4, 192.168.1.50")).toBe(premier - 1);
+        expect(await restant("192.168.1.51")).toBe(premier);
+    });
+
     // En dernier : le compteur est partagé par tous les tests du fichier
     it("limite le nombre de requêtes par minute", async () => {
         let statut = 200;

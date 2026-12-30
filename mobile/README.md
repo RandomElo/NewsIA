@@ -6,28 +6,13 @@ jours précédents.
 
 ## 1. Configuration (à faire avant tout)
 
-Copie `src/config.exemple.js` en `src/config.js` (ce fichier est ignoré par git, il garde tes adresses privées), puis ouvre `src/config.js` :
-
-```js
-export const LAN_URL = 'http://adresse-lan:8100';          // <-- à remplacer
-export const TAILSCALE_URL = 'http://adresse-tailscale:8100'; // <-- à remplacer
-```
-
-- `LAN_URL` : l'adresse de ton serveur sur le réseau local.
-- `TAILSCALE_URL` : mets l'adresse Tailscale de ton
-  serveur. Tu peux la trouver avec la commande `tailscale ip` sur la machine
-  qui héberge le serveur, ou via l'app Tailscale (adresse au format `100.x.x.x`).
-
-L'app regarde l'adresse IP du téléphone au démarrage :
-- si elle commence par un des préfixes de `LAN_IP_PREFIXES` (donc tu es sur le WiFi de la maison) →
-  elle utilise `LAN_URL`
-- sinon (4G, autre WiFi avec Tailscale actif...) → elle utilise `TAILSCALE_URL`
-
-Si ton réseau maison a un autre préfixe, ajuste `LAN_IP_PREFIXES`.
+Copie `src/config.exemple.js` en `src/config.js` (ignoré par git). Il contient `API_URL = 'http://news.home'` :
+un nom résolu par AdGuard et servi par Caddy sur la Raspberry, qui marche à la maison comme dehors (Tailscale).
+Le HTTP en clair n'est autorisé que vers `.home` (`plugins/securite-reseau.js`).
 
 ## 2. API utilisée
 
-L'app appelle `GET {baseUrl}/resumes/AAAA-MM-JJ` et lit la réponse
+L'app appelle `GET {API_URL}/resumes/AAAA-MM-JJ` et lit la réponse
 `{ date, nbArticlesRecuperes, resumes: [{ titre, resume, prix, sources }] }`
 (voir `src/api/articles.js`).
 

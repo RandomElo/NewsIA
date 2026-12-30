@@ -678,3 +678,13 @@ def test_extraction_sans_telechargement_d_images(monkeypatch):
     monkeypatch.setattr(rss, "NewspaperArticle", lambda url, **k: vus.append(k) or reel(url, **k))
     rss._extraire_texte("https://exemple.org/a", page(entete='<meta property="og:image" content="http://127.0.0.1/i.png">'))
     assert vus == [{"fetch_images": False}]
+
+
+def test_flux_refuse_au_navigateur_relu_comme_lecteur(flux, monkeypatch):
+    vus = []
+    contenu = flux_xml({"lien": "https://a.example/1", "date": MAINTENANT - timedelta(hours=1)})
+    monkeypatch.setattr(rss._SESSION, "get", lambda u, **k: reponse("", 403))
+    monkeypatch.setattr(rss.requests, "get", lambda u, **k: vus.append(k) or reponse(contenu))
+    assert [a["lien"] for a in lire(F)] == ["https://a.example/1"]
+    assert vus[0]["proxies"] == rss.reseau.proxies() and vus[0]["timeout"] == rss.TIMEOUT_FLUX
+    assert vus[0]["headers"]["User-Agent"] == feedparser.USER_AGENT

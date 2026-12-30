@@ -4,7 +4,8 @@ const base = require('./app.json').expo;
 // Version automatique : MAJEUR.MINEUR de app.json + nombre de commits git.
 function commits() {
   try {
-    return execSync('git rev-list --count HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    // Décalage : commits regroupés avant le push du 2026-12-30 (jamais de version en arrière).
+    return String(Number(execSync('git rev-list --count HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()) + 22);
   } catch {
     return '0';
   }

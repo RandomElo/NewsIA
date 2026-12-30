@@ -153,3 +153,16 @@ def test_aucune_ip_du_reseau_en_dur():
 def test_un_compte_postgres_par_service():
     assert "BDD_URL: ${BDD_URL_API:-${BDD_URL}}" in service("api")
     assert "BDD_URL: ${BDD_URL_TRAITEMENTS:-${BDD_URL}}" in service("traitements")
+
+
+def test_chaque_service_ne_recoit_que_ses_variables():
+    def variables(nom):
+        bloc = service(nom).split("    environment:\n")[1]
+        return set(re.findall(r"^      (\w+):", re.split(r"^    \w", bloc, flags=re.M)[0], re.M))
+
+    assert not re.search(r"(^|\s)\.env\s*$", service("api") + service("traitements"), re.M)
+    assert variables("api") == {"BDD_URL", "PORT_EXPRESS"}
+    lues = {v for f in (RACINE / "traitements").rglob("*.py")
+            for v in re.findall(r'getenv\("(\w+)"', f.read_text(encoding="utf-8"))}
+    # DISCORD_WEBHOOK vient de .env.discord ; DEBUG_DIR est un réglage de dépannage
+    assert variables("traitements") == lues - {"DISCORD_WEBHOOK", "DEBUG_DIR"}

@@ -69,3 +69,13 @@ def test_schema_existant_conserve_les_donnees(base, types):
     assert base("SELECT url, statut FROM veille_articles") == [("u", None)]
     if types == "texte":
         assert base("SELECT topic_id FROM clusters ORDER BY topic_id") == [(-1,), (2,)]
+
+
+def test_valeur_inconnue_arrete_sans_rien_perdre(base):
+    import psycopg2
+    base((RACINE / "tests" / "schema_reference.sql").read_text(encoding="utf-8"))
+    base("INSERT INTO resumes (cluster_id, titre, resume) VALUES ('3', 'a', 'r'), ('t-inconnu', 'b', 'r')")
+    with pytest.raises(psycopg2.errors.RaiseException, match="t-inconnu"):
+        migrer(base)
+    assert type_de(base, "resumes", "cluster_id") == [("text",)]
+    assert base("SELECT cluster_id FROM resumes ORDER BY titre") == [("3",), ("t-inconnu",)]

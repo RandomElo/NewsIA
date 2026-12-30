@@ -9,10 +9,11 @@ services:
       context: .
       dockerfile: api/Dockerfile
     container_name: news-api
-    env_file: .env
+    # Chaque service ne reçoit que ses variables (lues dans .env par compose)
     environment:
       # Rôle Postgres en lecture seule (db/roles.sql) ; sans BDD_URL_API, le compte commun est gardé
       BDD_URL: ${BDD_URL_API:-${BDD_URL}}
+      PORT_EXPRESS: "8100"
     ports:
       # Local seulement : Caddy (sur la Raspberry) sert l'API sous http://news.home
       - "127.0.0.1:8100:8100"
@@ -31,12 +32,15 @@ services:
       dockerfile: traitements/Dockerfile
     container_name: news-traitements
     env_file:
-      - .env
       # Webhook Discord partagé avec le redémarrage hebdo du Pi (alerte si le traitement échoue)
       - path: ../commun/scripts/.env.discord
         required: false
     environment:
       BDD_URL: ${BDD_URL_TRAITEMENTS:-${BDD_URL}}
+      LITELLM_PROXY_URL: ${LITELLM_PROXY_URL:-http://litellm:4000}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-}
+      VEILLE_MODELE: ${VEILLE_MODELE:-gpt-6-luna}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
     networks:
       - default
       - commun
