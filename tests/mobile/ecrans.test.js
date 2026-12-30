@@ -92,7 +92,7 @@ describe("carte d'article", () => {
         expect(textes(r).join()).not.toContain("source");
     });
 
-    it.fails("BUG V6 : n'ouvre pas un lien qui n'est pas http(s)", async () => {
+    it("BUG V6 : n'ouvre pas un lien qui n'est pas http(s)", async () => {
         const piege = { ...article, sources: [{ nom: "Piège", lienArticle: "intent://x" }] };
         const r = await monter(<ArticleCard article={piege} />);
         await appuyer(r, "Voir les 1 sources");

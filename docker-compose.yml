@@ -10,13 +10,20 @@ services:
       dockerfile: api/Dockerfile
     container_name: news-api
     env_file: .env
+    environment:
+      # Rôle Postgres en lecture seule (db/roles.sql) ; sans BDD_URL_API, le compte commun est gardé
+      BDD_URL: ${BDD_URL_API:-${BDD_URL}}
     ports:
-      - "8100:8100"
+      # Local seulement : Caddy (sur la Raspberry) sert l'API sous http://news.home
+      - "127.0.0.1:8100:8100"
     networks:
       - default
       - commun
     restart: unless-stopped
     mem_limit: 250m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
 
   traitements:
     build:
@@ -28,6 +35,8 @@ services:
       # Webhook Discord partagé avec le redémarrage hebdo du Pi (alerte si le traitement échoue)
       - path: ../commun/scripts/.env.discord
         required: false
+    environment:
+      BDD_URL: ${BDD_URL_TRAITEMENTS:-${BDD_URL}}
     networks:
       - default
       - commun
@@ -39,6 +48,14 @@ services:
     # pendant les téléchargements Playwright. Chromium est maintenant limité à 1 instance
     # (rss.py), cette limite garde de la marge pour le pic.
     mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+      # Profil Docker par défaut, plus les espaces de noms utilisateur pour la sandbox de Chromium
+      - seccomp=traitements/seccomp-chromium.json
+    cap_drop: [ALL]
+    # CHOWN, SETUID, SETGID : cron lance les tâches sous l'utilisateur newsia.
+    # SYS_CHROOT : sans elle, seccomp refuse chroot, dont la sandbox de Chromium a besoin.
+    cap_add: [CHOWN, SETUID, SETGID, SYS_CHROOT]
 
 networks:
   commun:

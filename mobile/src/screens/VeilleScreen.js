@@ -7,18 +7,13 @@ import {
     TouchableOpacity,
     ActivityIndicator,
     RefreshControl,
-    Linking,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fetchVeille } from '../api/veille';
+import { ouvrirLien } from '../utils/liens';
 
 const CLE_CACHE = 'veille_articles_cache';
-
-// Seuls les liens http(s) sont ouverts
-function ouvrir(url) {
-    if (/^https?:\/\//i.test(url || '')) Linking.openURL(url);
-}
 
 // Page « Veille tech » : tous les articles dans une seule liste, avec leur résumé
 export default function VeilleScreen() {
@@ -81,7 +76,7 @@ export default function VeilleScreen() {
                         <Text style={styles.vide}>Aucun article de veille pour le moment.</Text>
                     )}
                     renderItem={({ item }) => (
-                        <TouchableOpacity style={styles.article} onPress={() => ouvrir(item.url)}>
+                        <TouchableOpacity style={styles.article} onPress={() => ouvrirLien(item.url)}>
                             <Text style={styles.articleTitre}>{item.titre}</Text>
                             <Text style={styles.articleDescription}>{item.description}</Text>
                             <Text style={styles.articleSource}>

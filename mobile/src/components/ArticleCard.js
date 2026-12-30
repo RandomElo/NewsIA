@@ -1,18 +1,19 @@
 import React, { useState, useCallback } from 'react';
 import {
-    View, Text, TouchableOpacity, Linking,
+    View, Text, TouchableOpacity,
     StyleSheet, Modal, FlatList
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { Copy, Check, X } from 'lucide-react-native';
+import { ouvrirLien } from '../utils/liens';
 
 const SourceItem = React.memo(({ source }) => {
     if (source.lienArticle) {
         return (
             <TouchableOpacity
                 style={styles.sourceItem}
-                onPress={() => Linking.openURL(source.lienArticle)}
+                onPress={() => ouvrirLien(source.lienArticle)}
             >
                 <Text style={styles.source}>
                     {source.nom || source.lienArticle}

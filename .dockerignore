@@ -5,4 +5,4 @@
 **/storage/
 .env
 .git
-**/*.log
+**/*.logapi/tests/

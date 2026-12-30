@@ -1,6 +1,7 @@
 """Crontab, entrypoint et fichiers Docker."""
 import importlib.metadata
 import importlib.util
+import os
 import re
 import shlex
 import subprocess
@@ -50,26 +51,33 @@ def test_entrypoint_syntaxe():
 
 
 def ecrire_environnement(tmp_path, environnement):
-    """Exécute la seule partie de l'entrypoint qui écrit /etc/environment, vers un dossier temporaire."""
+    """Exécute la seule partie de l'entrypoint qui écrit l'environnement, vers un dossier temporaire."""
     script = (RACINE / "traitements" / "entrypoint.sh").read_text(encoding="utf-8")
     debut = script.split('echo "[entrypoint]')[0]
-    cible = tmp_path / "environment"
-    subprocess.run(["bash", "-c", debut.replace("/etc/environment", shlex.quote(str(cible)))],
-                   check=True, env={"PATH": "/usr/bin:/bin", **environnement})
+    cible = tmp_path / "newsia.env"
+    subprocess.run(["bash", "-c", debut.replace("/etc/newsia.env", shlex.quote(str(cible)))], check=True,
+                   env={"PATH": "/usr/bin:/bin", "UTILISATEUR_CRON": str(os.getuid()), **environnement})
     return cible
 
 
-def test_entrypoint_transmet_les_variables(tmp_path):
-    cible = ecrire_environnement(tmp_path, {"NTFY_TOPIC": "sujet", "no_proxy": "x"})
+def test_entrypoint_transmet_les_variables_telles_quelles(tmp_path):
+    valeur = "a b$HOME#c'd\"e`id`\nf"
+    cible = ecrire_environnement(tmp_path, {"NTFY_TOPIC": valeur, "no_proxy": "x", "HOME": "/root"})
     contenu = cible.read_text()
-    assert re.search(r'^NTFY_TOPIC="?sujet"?$', contenu, re.M)
-    assert "no_proxy" not in contenu
+    assert "no_proxy" not in contenu and "HOME=\"/root\"" not in contenu
+    lu = subprocess.run(["bash", "-c", f'. {shlex.quote(str(cible))} && printf %s "$NTFY_TOPIC"'],
+                        check=True, capture_output=True, text=True, env={}).stdout
+    assert lu == valeur
 
 
-@pytest.mark.xfail(reason="BUG V8 : /etc/environment reste lisible par tous", strict=True)
 def test_environnement_protege(tmp_path):
     cible = ecrire_environnement(tmp_path, {"NTFY_TOPIC": "sujet"})
+    ecrire_environnement(tmp_path, {"NTFY_TOPIC": "redémarrage"})  # rejouable
     assert cible.stat().st_mode & 0o077 == 0
+
+
+def test_taches_cron_chargent_l_environnement():
+    assert all(ligne[6].startswith(". /etc/newsia.env && cd /app && ") for ligne in JOBS)
 
 
 def test_aucun_secret_suivi_par_git():
@@ -98,7 +106,6 @@ def epingles():
                            lire("traitements/requirements.txt"), re.M))
 
 
-@pytest.mark.xfail(reason="V3 : dépendances Python non figées", strict=True)
 def test_dependances_figees_avec_empreintes():
     paquets = epingles()
     texte = lire("traitements/requirements.txt")
@@ -109,36 +116,40 @@ def test_dependances_figees_avec_empreintes():
         assert importlib.metadata.version(nom) == version, nom
 
 
-@pytest.mark.xfail(reason="V10 : images non épinglées, Node 20", strict=True)
 def test_images_epinglees():
     for dockerfile, base in (("traitements/Dockerfile", "python:3.11"), ("api/Dockerfile", "node:24"),
                              ("tests/Dockerfile", "python:3.11")):
         assert re.search(rf"^FROM {base}[.\d]*-slim@sha256:[0-9a-f]{{64}}", lire(dockerfile), re.M), dockerfile
 
 
-@pytest.mark.xfail(reason="V2 : conteneurs en root sans durcissement", strict=True)
 def test_conteneurs_durcis():
     assert re.search(r"^USER node$", lire("api/Dockerfile"), re.M)
     for nom in ("api", "traitements"):
         assert "no-new-privileges:true" in service(nom)
         assert re.search(r"cap_drop:\s*\[?\s*-?\s*ALL", service(nom))
     assert "seccomp=traitements/seccomp-chromium.json" in service("traitements")
+    # tests/images.sh démarre le conteneur avec ces mêmes capacités
+    capacites = re.search(r"cap_add: \[([^\]]+)\]", service("traitements"))[1].split(", ")
+    assert capacites == re.findall(r"--cap-add (\w+)", lire("tests/images.sh"))
     for ligne in (j[5] for j in JOBS):
         assert ligne == "newsia", "les tâches cron ne tournent pas en root"
 
 
-@pytest.mark.xfail(reason="V4 : port publié sur toutes les interfaces", strict=True)
 def test_port_publie_en_local_seulement():
     assert re.findall(r'-\s*"?([\d.]*:?\d+:\d+)"?', service("api")) == ["127.0.0.1:8100:8100"]
     assert "ports:" not in service("traitements")
 
 
-@pytest.mark.xfail(reason="m4 : adresses IP en dur", strict=True)
 def test_aucune_ip_du_reseau_en_dur():
-    motif = re.compile(r"\b(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+)\b")
+    motif = re.compile(r"\b(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+)\b(?!/\d)")  # une plage (/10) n'est pas une machine
     suivis = subprocess.run(["git", "ls-files", "api", "traitements", "mobile", "docs", "db", "docker-compose.yml",
                              "README.md", ".env.example"],
                             cwd=RACINE, capture_output=True, text=True, check=True).stdout.split()
     fautifs = [f for f in suivis if not f.startswith("api/tests/") and not f.endswith((".png", ".jpg", "lock.json"))
                and motif.search(lire(f))]
     assert fautifs == []
+
+
+def test_un_compte_postgres_par_service():
+    assert "BDD_URL: ${BDD_URL_API:-${BDD_URL}}" in service("api")
+    assert "BDD_URL: ${BDD_URL_TRAITEMENTS:-${BDD_URL}}" in service("traitements")

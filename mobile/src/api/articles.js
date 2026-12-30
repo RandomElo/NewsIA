@@ -1,8 +1,7 @@
-import { getBaseUrl } from '../utils/network';
+import { API_URL } from '../config';
 
 export async function getJson(chemin) {
-    const baseUrl = await getBaseUrl();
-    const url = `${baseUrl}${chemin}`;
+    const url = `${API_URL}${chemin}`;
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);

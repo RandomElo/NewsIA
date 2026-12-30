@@ -116,9 +116,6 @@ def test_collecte_sql(base_reelle, monkeypatch):
 
 
 def test_veille_sql(base_reelle):
-    creer = getattr(veille, "creer_table", lambda: None)  # sinon la table vient des migrations
-    creer()
-    creer()
     article = {"url": "u1", "titre": "T", "description": "d", "source": "S", "date": il_y_a(hours=1)}
     vieux = {**article, "url": "u0", "date": il_y_a(days=40)}
     ecarte = {**article, "url": "u2"}

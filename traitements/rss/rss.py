@@ -9,7 +9,7 @@ Stratégie de fetch en cascade :
   5. Résumé RSS comme dernier recours
 
 Installation :
-    pip install feedparser newspaper4k requests playwright beautifulsoup4
+    pip install --require-hashes -r traitements/requirements.txt
     playwright install chromium
 """
 
@@ -446,7 +446,8 @@ def telecharger_html(url: str, cache: Optional[dict] = None) -> str:
 
 # ── Extraction texte ──────────────────────────────────────────────────────────
 def _extraire_texte(url: str, html: str) -> Optional[str]:
-    article = NewspaperArticle(url)
+    # fetch_images=False : sinon newspaper télécharge les images de la page, hors du filtre de liens
+    article = NewspaperArticle(url, fetch_images=False)
     article.download(input_html=html)
     article.parse()
     texte = article.text or ""

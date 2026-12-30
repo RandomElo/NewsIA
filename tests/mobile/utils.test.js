@@ -3,7 +3,6 @@ import stockage from "./simules/async-storage.js";
 import { todayIso, yesterdayIso, decalerIso, formatDisplayDate, formatPrix } from "../../mobile/src/utils/dates.js";
 import { getCachedArticles, setCachedArticles, cleanOldCache } from "../../mobile/src/utils/cache.js";
 import { getLus, setLu, cleanOldLus } from "../../mobile/src/utils/lus.js";
-import { getBaseUrl } from "../../mobile/src/utils/network.js";
 
 afterEach(() => vi.useRealTimers());
 const maintenant = (iso) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
@@ -93,27 +92,5 @@ describe("résumés lus", () => {
         stockage.donnees.set("lus_2026-02-28", "[]").set("lus_2026-01-01", "[]").set("articles_2000-01-01", "[]");
         await cleanOldLus();
         expect([...stockage.donnees.keys()]).toEqual(["lus_2026-02-28", "articles_2000-01-01"]);
-    });
-});
-
-// NI4 remplacera les deux adresses par un nom .home : ces tests devront suivre
-describe("adresse du serveur", () => {
-    it.each([[200, "lan"], [404, "lan"], [500, "tailscale"]])("réponse %i du LAN -> %s", async (status, hote) => {
-        fetch.mockResolvedValue({ ok: status < 400, status });
-        expect(await getBaseUrl()).toBe(`http://${hote}.test:8100`);
-        expect(fetch).toHaveBeenCalledWith("http://lan.test:8100", expect.objectContaining({ method: "HEAD" }));
-    });
-
-    it("bascule sur Tailscale si le LAN ne répond pas", async () => {
-        expect(await getBaseUrl()).toBe("http://tailscale.test:8100");
-    });
-
-    it("abandonne le LAN après 1,5 s", async () => {
-        vi.useFakeTimers();
-        fetch.mockImplementation((_, { signal }) => new Promise((_, rejeter) =>
-            signal.addEventListener("abort", () => rejeter(new Error("abandon")))));
-        const promesse = getBaseUrl();
-        await vi.advanceTimersByTimeAsync(1500);
-        expect(await promesse).toBe("http://tailscale.test:8100");
     });
 });

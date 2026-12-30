@@ -10,8 +10,6 @@ from traitements.bdd import connexion
 
 RACINE = Path(__file__).resolve().parents[2]
 ROLES = RACINE / "db" / "roles.sql"
-pytestmark = pytest.mark.xfail(not ROLES.exists(), reason="NI8 : pas encore de rôle restreint", strict=True)
-
 
 @pytest.fixture
 def sous_role(base_reelle, monkeypatch):

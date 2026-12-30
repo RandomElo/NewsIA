@@ -670,3 +670,11 @@ def test_capture_de_debug_hors_du_dossier_courant(zonebourse, tmp_path, monkeypa
     zonebourse(FauxZoneBourse(page(), echec_chargement=True))
     assert rss._recuperer_article_principal_zonebourse() is None
     assert (dossier / "debug_timeout.png").exists() and not (tmp_path / "debug_timeout.png").exists()
+
+
+def test_extraction_sans_telechargement_d_images(monkeypatch):
+    vus = []
+    reel = rss.NewspaperArticle
+    monkeypatch.setattr(rss, "NewspaperArticle", lambda url, **k: vus.append(k) or reel(url, **k))
+    rss._extraire_texte("https://exemple.org/a", page(entete='<meta property="og:image" content="http://127.0.0.1/i.png">'))
+    assert vus == [{"fetch_images": False}]

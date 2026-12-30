@@ -34,7 +34,7 @@ verifier "API : date invalide refusée" bash -c "[ \$(curl -s -o /dev/null -w '%
 secret="a b\$HOME#c'd\"e"
 docker run -d --name "$trt" --security-opt no-new-privileges:true \
     --security-opt seccomp=traitements/seccomp-chromium.json \
-    --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
+    --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT \
     --shm-size 512m --memory 1g -e "NTFY_TOPIC=$secret" newsia-traitements:test >/dev/null || exit 1
 sleep 3
 verifier "traitements : conteneur en marche" test "$(docker inspect -f '{{.State.Running}}' "$trt")" = true

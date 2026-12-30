@@ -392,7 +392,6 @@ def test_extraire_article(monkeypatch):
 def test_lancer_veille_ne_trie_que_les_nouveaux(monkeypatch):
     j = []
     articles = articles_veille(3) + [{"url": "https://v.example/m", "titre": "Node.js 24.3.1", "description": "d"}]
-    monkeypatch.setattr(veille, "creer_table", lambda: None, raising=False)
     monkeypatch.setattr(veille, "lire_sources", lambda: articles)
     monkeypatch.setattr(veille, "urls_connues", lambda u: {u[0], u[2]})
     monkeypatch.setattr(veille, "trier", lambda a: j.append([x["titre"] for x in a]) or (a, []))

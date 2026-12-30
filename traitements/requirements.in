@@ -1,0 +1,14 @@
+# Dépendances directes. requirements.txt (versions figées et empreintes) en est généré :
+#   bash traitements/figer.sh
+requests
+urllib3
+feedparser
+beautifulsoup4
+newspaper4k
+lxml_html_clean
+playwright
+stealth-requests
+python-dotenv
+psycopg2-binary
+scikit-learn
+numpy

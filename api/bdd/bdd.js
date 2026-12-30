@@ -3,20 +3,13 @@ import bddArticle from "./modeles/Article.js";
 import bddCluster from "./modeles/Cluster.js";
 import bddClusterArticle from "./modeles/ClusterArticles.js";
 import bddResume from "./modeles/Resume.js";
-import dotenv from "dotenv";
-dotenv.config();
+import { BDD_URL } from "../config.js";
 
-const { BDD_URL } = process.env;
-let bdd;
-try {
-    bdd = new Sequelize(process.env.BDD_URL, {
-        dialect: "postgres",
-        logging: false,
-    });
-    console.log("[+] Connexion BDD réussie");
-} catch (e) {
-    console.error(e)
-}
+if (!BDD_URL) throw new Error("BDD_URL manquante (voir .env.example)");
+const bdd = new Sequelize(BDD_URL, {
+    dialect: "postgres",
+    logging: false,
+});
 
 
 // ── Instanciation des modèles ──────────────────────────────────────────────────

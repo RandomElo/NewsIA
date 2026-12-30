@@ -1,6 +1,6 @@
 // SQL réel sur un Postgres jetable (lancé par tests/lancer.sh), jamais sur la base de production.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import pg from "pg";
 import request from "supertest";
 import { chargerApp } from "./aide.js";
@@ -22,12 +22,16 @@ describe.skipIf(!URL_TEST)("API sur Postgres", () => {
         client = new pg.Client({ connectionString: url.href });
         await client.connect();
         await client.query(readFileSync(new URL("../../tests/schema.sql", import.meta.url), "utf8"));
+        const dossier = new URL("../../db/migrations/", import.meta.url);
+        for (const fichier of readdirSync(dossier).sort()) {
+            await client.query(readFileSync(new URL(fichier, dossier), "utf8"));
+        }
         process.env.BDD_URL = url.href;
         process.env.PORT_EXPRESS = "0";
         vi.spyOn(console, "log").mockImplementation(() => {});
         ({ app } = await chargerApp());
         ({ bdd } = await import("../bdd/bdd.js"));
-    });
+    }, 60_000); // premier CREATE DATABASE d'un Postgres neuf parfois lent
     afterAll(async () => {
         await bdd?.close();
         await client?.end();
@@ -100,7 +104,7 @@ describe.skipIf(!URL_TEST)("API sur Postgres", () => {
         });
     });
 
-    it.fails("BUG C2 : reste lisible après la purge d'un article", async () => {
+    it("BUG C2 : reste lisible après la purge d'un article", async () => {
         await client.query(`INSERT INTO clusters (topic_id, titre, date_run) VALUES (1, 'c1', NOW());
             INSERT INTO cluster_articles VALUES (1, 999);
             INSERT INTO resumes (cluster_id, cluster_id_fk, titre, resume, date_resume) VALUES (1, 1, 't', 'r', '2026-01-05 12:00')`);

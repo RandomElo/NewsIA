@@ -132,8 +132,8 @@ describe("GET /resumes/:date", () => {
         expect(typeof r.body.error).toBe("string");
     });
 
-    // Bugs connus : passer de it.fails à it quand ils sont corrigés
-    it.fails("BUG C2 : ignore une source dont l'article a été purgé au lieu de renvoyer 500", async () => {
+    // Anti-régression
+    it("BUG C2 : ignore une source dont l'article a été purgé au lieu de renvoyer 500", async () => {
         jeuComplet();
         faux.Article.findAll.mockResolvedValue([{ id: 10, url: "https://a.example/10", titre: "Source A" }]);
         const r = await request(app).get("/resumes/2026-01-05");
@@ -141,12 +141,12 @@ describe("GET /resumes/:date", () => {
         expect(r.body.resumes[0].sources).toEqual([{ lienArticle: "https://a.example/10", nom: "Source A" }]);
     });
 
-    it.fails("BUG m2 : renvoie 400 sur une date invalide", async () => {
+    it("BUG m2 : renvoie 400 sur une date invalide", async () => {
         faux.Resume.findAll.mockRejectedValue(new Error("Invalid date"));
         expect((await request(app).get("/resumes/abc")).status).toBe(400);
     });
 
-    it.fails("BUG m1 : ne renvoie pas le message d'erreur interne", async () => {
+    it("BUG m1 : ne renvoie pas le message d'erreur interne", async () => {
         faux.Resume.findAll.mockRejectedValue(new Error("relation secrete_interne"));
         const r = await request(app).get("/resumes/2026-01-05");
         expect(r.body.error).not.toContain("secrete_interne");
@@ -247,5 +247,55 @@ describe("surface HTTP", () => {
 
     it("répond au HEAD (ping de l'appli mobile)", async () => {
         expect((await request(app).head("/veille")).status).toBe(200);
+    });
+});
+
+describe("durcissement", () => {
+    it("retire x-powered-by et pose nosniff", async () => {
+        const r = await request(app).get("/veille");
+        expect(r.headers["x-powered-by"]).toBeUndefined();
+        expect(r.headers["x-content-type-options"]).toBe("nosniff");
+        expect(r.headers["strict-transport-security"]).toBeUndefined();
+    });
+
+    it.each(["/veille", "/resumes/2026-01-05"])("met %s en cache 5 minutes", async (chemin) => {
+        expect((await request(app).get(chemin)).headers["cache-control"]).toBe("public, max-age=300");
+    });
+
+    it("ne met pas une erreur en cache", async () => {
+        faux.Resume.findAll.mockRejectedValue(new Error("panne"));
+        const r = await request(app).get("/resumes/2026-01-05");
+        expect(r.status).toBe(500);
+        expect(r.headers["cache-control"]).toBeUndefined();
+    });
+
+    it("compresse les grosses réponses", async () => {
+        faux.bdd.query.mockResolvedValue(Array.from({ length: 50 }, () => ({ description: "x".repeat(100) })));
+        const r = await request(app).get("/veille").set("Accept-Encoding", "gzip");
+        expect(r.headers["content-encoding"]).toBe("gzip");
+    });
+
+    it.each(["/resumes/2026-13-45", "/resumes/2026-02-30", "/collectes/2026-13-45", "/resumes/abc"])(
+        "refuse %s en 400 sans toucher la base", async (chemin) => {
+            expect((await request(app).get(chemin)).status).toBe(400);
+            expect(faux.Resume.findAll).not.toHaveBeenCalled();
+            expect(faux.bdd.query).not.toHaveBeenCalled();
+        });
+
+    it("cache le message interne sur les trois routes", async () => {
+        const panne = new Error("relation secrete_interne");
+        faux.Resume.findAll.mockRejectedValue(panne);
+        faux.bdd.query.mockRejectedValue(panne);
+        for (const chemin of ["/resumes/2026-01-05", "/collectes/2026-01-05", "/veille"]) {
+            const r = await request(app).get(chemin);
+            expect([r.status, r.body]).toEqual([500, { error: "Erreur interne" }]);
+        }
+    });
+
+    // En dernier : le compteur est partagé par tous les tests du fichier
+    it("limite le nombre de requêtes par minute", async () => {
+        let statut = 200;
+        for (let i = 0; i < 400 && statut !== 429; i++) statut = (await request(app).get("/")).status;
+        expect(statut).toBe(429);
     });
 });

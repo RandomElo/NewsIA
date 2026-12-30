@@ -1,6 +1,6 @@
 """
 Veille technologique : lit les flux RSS de config/veille.py, ne garde que les articles intéressants
-et les résume en français dans la table veille_articles. Pour limiter le coût :
+et les résume en français dans la table veille_articles (créée par db/migrations). Pour limiter le coût :
   1. les préversions et correctifs de version sont écartés sans appel LLM ;
   2. un seul appel trie les titres (MAX_PAR_PASSAGE retenus au plus) ;
   3. seuls les articles retenus sont téléchargés et résumés.
@@ -48,31 +48,6 @@ Réponds uniquement par un tableau JSON [{"i": 0, "titre": "...", "resume": "...
 titre : le titre traduit en français. resume : 2 à 3 phrases (60 mots au plus) qui disent ce qui s'est passé
 et pourquoi c'est utile, sans rien inventer au-delà du texte. Garde tels quels les noms propres, produits,
 versions et termes techniques usuels. Pas de mise en forme, pas de texte hors du JSON."""
-
-
-def creer_table() -> None:
-    conn = get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS veille_articles (
-                id SERIAL PRIMARY KEY,
-                url TEXT NOT NULL UNIQUE,
-                titre TEXT NOT NULL,
-                description TEXT NOT NULL DEFAULT '',
-                source TEXT NOT NULL,
-                date_publication TIMESTAMP NOT NULL,
-                date_ajout TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'UTC')
-            )
-        """)
-        # statut : 'retenu' (affiché) ou 'ecarte' ; NULL = ancien article sans résumé, à repasser au tri
-        cursor.execute("ALTER TABLE veille_articles ADD COLUMN IF NOT EXISTS statut TEXT")
-        cursor.execute("ALTER TABLE veille_articles DROP COLUMN IF EXISTS categorie")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_veille_date ON veille_articles (date_publication DESC)")
-        conn.commit()
-    finally:
-        cursor.close()
-        conn.close()
 
 
 def nettoyer_texte(html: str, longueur: int = LONGUEUR_EXTRAIT) -> str:
@@ -230,6 +205,7 @@ def enregistrer(retenus: list[dict], ecartes: list[dict]) -> None:
     except Exception as e:
         conn.rollback()
         log.error(f"[!] Erreur sauvegarde veille : {e}")
+        raise
     finally:
         cursor.close()
         conn.close()
@@ -237,7 +213,6 @@ def enregistrer(retenus: list[dict], ecartes: list[dict]) -> None:
 
 def lancer() -> None:
     log.info("===== VEILLE TECH =====")
-    creer_table()
     articles = lire_sources()
     connues = urls_connues([a["url"] for a in articles])
     nouveaux = [a for a in articles if a["url"] not in connues]

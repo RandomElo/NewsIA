@@ -10,8 +10,11 @@
         "test": "vitest run"
     },
     "dependencies": {
+        "compression": "^1.8.2",
         "dotenv": "^17.4.2",
         "express": "^5.2.1",
+        "express-rate-limit": "^8.7.6",
+        "helmet": "^9.0.0",
         "pg": "^8.21.0",
         "sequelize": "^6.37.8"
     },

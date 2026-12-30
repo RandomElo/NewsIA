@@ -145,4 +145,6 @@ def base_reelle(url_base_python, monkeypatch):
             conn.close()
 
     sql((RACINE / "tests" / "schema.sql").read_text(encoding="utf-8"))
+    for migration in sorted((RACINE / "db" / "migrations").glob("*.sql")):
+        sql(migration.read_text(encoding="utf-8"))
     return sql

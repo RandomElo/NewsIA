@@ -5,8 +5,6 @@ import pytest
 
 RACINE = Path(__file__).resolve().parents[2]
 MIGRATIONS = sorted((RACINE / "db" / "migrations").glob("*.sql"))
-pytestmark = pytest.mark.xfail(not MIGRATIONS, reason="NI7 : schéma SQL pas encore versionné", strict=True)
-
 TABLES = {"articles", "clusters", "cluster_articles", "resumes", "collectes", "veille_articles"}
 
 

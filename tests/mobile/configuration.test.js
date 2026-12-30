@@ -29,4 +29,17 @@ describe("configuration de l'appli", () => {
         const simule = await import("./simules/config.js");
         expect(Object.keys(exemple).sort()).toEqual(Object.keys(simule).sort());
     });
+
+    it("joint l'API par son nom .home, sans IP ni port", async () => {
+        const exemple = await import("../../mobile/src/config.exemple.js");
+        expect(exemple.API_URL).toBe("http://news.home");
+    });
+
+    it("n'autorise le HTTP en clair que vers .home en version publiée", () => {
+        expect(app.plugins).toContain("./plugins/securite-reseau");
+        expect(JSON.stringify(app.plugins)).not.toContain("usesCleartextTraffic");
+        const { RELEASE } = createRequire(import.meta.url)("../../mobile/plugins/securite-reseau.js");
+        expect(RELEASE).toContain('<base-config cleartextTrafficPermitted="false" />');
+        expect(RELEASE.match(/<domain [^>]*>[^<]*<\/domain>/g)).toEqual(['<domain includeSubdomains="true">home</domain>']);
+    });
 });
