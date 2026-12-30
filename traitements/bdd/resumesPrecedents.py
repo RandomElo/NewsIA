@@ -1,5 +1,7 @@
+from datetime import date
+
 from traitements.bdd.connexion import get_connection
-from traitements.periode import fin
+from traitements.periode import bornes_du_jour, fin
 
 JOURS_HISTORIQUE = 3
 
@@ -23,6 +25,21 @@ def recuperer_resumes_recents(jours: int = JOURS_HISTORIQUE) -> list[dict]:
         """, (fin(), jours, fin()))
         colonnes = [desc[0] for desc in cursor.description]
         return [dict(zip(colonnes, row)) for row in cursor.fetchall()]
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def sujets_resumes_du_jour(jour: date) -> set[str]:
+    """cluster_id (en texte) des résumés déjà enregistrés pour ce jour, hors bilan hebdo."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT cluster_id FROM resumes WHERE date_resume >= %s AND date_resume < %s AND cluster_id <> 0",
+            bornes_du_jour(jour),
+        )
+        return {str(row[0]) for row in cursor.fetchall()}
     finally:
         cursor.close()
         conn.close()

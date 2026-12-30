@@ -9,6 +9,12 @@ SOURCES = [
     {"source": "The Hacker News", "lien": "https://thehackernews.com/feeds/posts/default"},
     {"source": "BleepingComputer", "lien": "https://www.bleepingcomputer.com/feed/"},
     {"source": "Dark Reading", "lien": "https://www.darkreading.com/rss.xml"},
+    {"source": "The Verge IA", "lien": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"},
+    {"source": "MIT Technology Review", "lien": "https://www.technologyreview.com/topic/artificial-intelligence/feed"},
+    {"source": "Google AI", "lien": "https://blog.google/technology/ai/rss/"},
+    {"source": "Schneier on Security", "lien": "https://www.schneier.com/feed/atom/"},
+    {"source": "SecurityWeek", "lien": "https://feeds.feedburner.com/securityweek"},
+    {"source": "Smashing Magazine", "lien": "https://www.smashingmagazine.com/feed/"},
     {"source": "Hugging Face", "lien": "https://huggingface.co/blog/feed.xml"},
     {"source": "Google DeepMind", "lien": "https://deepmind.google/blog/rss.xml"},
     {"source": "OpenAI", "lien": "https://openai.com/news/rss.xml"},
@@ -36,4 +42,3 @@ SOURCES = [
 PAR_SOURCE = 3         # articles les plus récents lus par source et par passage
 MAX_PAR_PASSAGE = 15   # articles résumés au maximum par passage : c'est ce qui plafonne le coût
 AGE_MAX_JOURS = 7      # un article plus vieux n'est pas gardé
-CONSERVATION_JOURS = 30

@@ -137,6 +137,15 @@ L'article « à la une » de ZoneBourse n'est gardé que s'il a été publié le
 `article:published_time` de la page). Le matin, le week-end ou un jour férié, la une est encore l'article
 de la veille au soir, qui se retrouvait sinon dans le résumé du jour.
 
+### `positions.py`
+
+Ajoute à la fin du tour d'horizon ZoneBourse un paragraphe par position du portefeuille qui a varié
+d'au moins `POSITIONS_SEUIL_PCT` % dans la séance du jour (rien le week-end ni les jours fériés).
+Les positions viennent de l'API bourse (`GET /positions`, noms courts via `GET /operations`).
+Un appel `gpt-6-luna` explique chaque mouvement à partir des seules sources fournies : articles du jour
+qui citent la valeur, actualités Yahoo (`GET /actualites?q=`), grands indices (`GET /performances`) et
+titres ZoneBourse du jour. Une panne de l'API bourse ou de GPT ne bloque jamais le résumé.
+
 ### `rss/rss.py`
 
 Expose deux fonctions publiques correspondant aux deux premières phases du pipeline.
@@ -241,6 +250,9 @@ Enregistre le cluster et ses liaisons articles avant chaque appel GPT.
 | `LITELLM_PROXY_URL` | URL du proxy LiteLLM commun, via le réseau Docker `commun` : `http://litellm:4000`        |
 | `LITELLM_API_KEY`   | Clé API du proxy LiteLLM (`master_key` de `../commun/litellm/config.yaml`)                |
 | `PORT_EXPRESS`      | Port d'écoute de l'API (`8100`)                                                           |
+| `BOURSE_API_URL`    | API bourse, via le réseau `commun` : `http://bourse-api:8140` (valeur par défaut)          |
+| `BOURSE_API_KEY`    | Clé de l'API bourse (`API_KEY` du `.env` de bourse). Sans elle, pas de bloc positions     |
+| `POSITIONS_SEUIL_PCT` | Variation de la séance, en %, à partir de laquelle une position est commentée (`3`)     |
 
 `BDD_URL` doit toujours utiliser `postgres` comme host (le nom du service dans `../commun/docker-compose.yml`),
 jamais `localhost` ni une IP. Les variables de Postgres et les clés OpenAI / Voyage sont dans `../commun/.env`.
@@ -361,7 +373,29 @@ planification (`traitements/crontab`, fuseau `Europe/Paris`) :
 | Horaire                                                                | Commande                                         |
 | ---------------------------------------------------------------------- | ------------------------------------------------ |
 | `00:01`, `03:01`, `06:01`, `09:01`, `12:01`, `15:01`, `18:01`, `21:01` | `xvfb-run -a python -m traitements.rss.collecte` |
-| `23:50`                                                                | `python -m traitements.main`                     |
+| `23:50` du lundi au vendredi                                           | `python -m traitements.main`                     |
+| `01:30` du mardi au samedi                                             | `python -m traitements.rattrapage --essai`       |
+| `06:30` du mardi au samedi                                             | `python -m traitements.rattrapage --manquants`   |
+| `23:50` le dimanche                                                    | `python -m traitements.hebdo`                    |
+
+### Reprise et rattrapage
+
+- Un seul traitement à la fois (verrou `/tmp/newsia.lock`), cron comme lancement à la main.
+- Un jour n'est traité qu'une fois. L'analyse GPT est gardée dans `data/etat/analyse-<date>.json` : un nouvel
+  essai ne la repaie pas et ne fait que les sujets sans résumé. Après 4 essais, le jour est abandonné.
+- `--manquants` rejoue les jours ouvrés des 5 derniers jours sans résumé ou incomplets. Un jour qui a moins
+  de 30 articles en base est abandonné et signalé en échec.
+- Le résultat est écrit dans `data/etat/traitement.json` (`date`, `statut` : `ok` ou `echec`, `message`),
+  que la supervision de l'hôte peut lire. En cas d'échec, une alerte part aussi sur Discord.
+
+```bash
+docker exec -u newsia news-traitements bash -c "cd /app && python -m traitements.rattrapage --verifier"
+# Un jour passé (appels GPT payants)
+docker exec -u newsia news-traitements bash -c ". /etc/newsia.env && cd /app && python -m traitements.rattrapage 2026-11-25"
+```
+
+`python -m traitements.main` traite le jour en cours (de midi à midi, heure de Paris) : lancé l'après-midi,
+le cron de 23:50 trouvera le jour déjà traité. Pour un jour passé, utiliser `rattrapage`.
 
 Mémoire : le conteneur est limité à 1 Go. Le pic vient des téléchargements Playwright de `main.py` ;
 `rss.py` n'ouvre qu'un Chromium à la fois, le referme après chaque page et bloque images, vidéos et polices.

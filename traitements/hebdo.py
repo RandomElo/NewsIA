@@ -13,9 +13,11 @@ import requests
 
 from traitements.bdd.connexion import get_connection
 from traitements.bdd.enregistrementResumes import enregistrement_resumes
+from traitements.etat import ecrire_statut
 from traitements.journal import log
 from traitements.llm.client import appeler_chat
 from traitements.notification import envoyer_notification
+from traitements.verrou import verrou
 
 MODEL = "gpt-6-luna"
 EFFORTS = "low"
@@ -109,6 +111,7 @@ def lancer() -> None:
     }])
 
     duree = int(time.monotonic() - debut)
+    ecrire_statut("ok", "Bilan de la semaine prêt")
     log.info(f"===== FIN : bilan de {len(resumes)} résumés sur {len(jours)} jours, {cout:.4f} $, {duree} s =====")
     envoyer_notification(
         "NewsIA : bilan de la semaine prêt",
@@ -118,8 +121,10 @@ def lancer() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        lancer()
-    except requests.RequestException as e:
-        log.error(f"[!] Bilan de la semaine impossible : {e}")
-        raise SystemExit(1)
+    with verrou() as libre:
+        if libre:
+            try:
+                lancer()
+            except requests.RequestException as e:
+                log.error(f"[!] Bilan de la semaine impossible : {e}")
+                raise SystemExit(1)

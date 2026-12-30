@@ -52,3 +52,6 @@ Thumbs.db
 # Rapports d'audit et configuration Claude
 audits/
 .claude/
+
+# État des traitements
+data/

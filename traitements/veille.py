@@ -19,7 +19,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from traitements.bdd.connexion import get_connection
-from traitements.config.veille import AGE_MAX_JOURS, CONSERVATION_JOURS, MAX_PAR_PASSAGE, PAR_SOURCE, SOURCES
+from traitements.config.veille import AGE_MAX_JOURS, MAX_PAR_PASSAGE, PAR_SOURCE, SOURCES
 from traitements.journal import log
 from traitements.llm.client import appeler_chat
 from traitements.rss import reseau
@@ -197,10 +197,6 @@ def enregistrer(retenus: list[dict], ecartes: list[dict]) -> None:
                            description = EXCLUDED.description, statut = EXCLUDED.statut""",
                     (a["url"], a["titre"], a["description"], a["source"], a["date"], statut),
                 )
-        cursor.execute(
-            "DELETE FROM veille_articles WHERE date_publication < (NOW() AT TIME ZONE 'UTC') - %s * INTERVAL '1 day'",
-            (CONSERVATION_JOURS,),
-        )
         conn.commit()
     except Exception as e:
         conn.rollback()

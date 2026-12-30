@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.." || exit 1
 api="newsia-api-test-$$"
 trt="newsia-traitements-test-$$"
 code=0
-trap 'docker rm -f "$api" "$trt" >/dev/null 2>&1' EXIT
+trap 'docker rm -fv "$api" "$trt" >/dev/null 2>&1' EXIT
 
 verifier() { # libellé, commande
     local libelle="$1"; shift
@@ -35,7 +35,7 @@ secret="a b\$HOME#c'd\"e"
 docker run -d --name "$trt" --security-opt no-new-privileges:true \
     --security-opt seccomp=traitements/seccomp-chromium.json \
     --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT \
-    --shm-size 512m --memory 1g -e "NTFY_TOPIC=$secret" newsia-traitements:test >/dev/null || exit 1
+    --shm-size 512m --memory 1g -v /app/data -e "NTFY_TOPIC=$secret" newsia-traitements:test >/dev/null || exit 1
 sleep 3
 verifier "traitements : conteneur en marche" test "$(docker inspect -f '{{.State.Running}}' "$trt")" = true
 verifier "traitements : cron lancé" docker exec "$trt" bash -c 'grep -qx cron /proc/[0-9]*/comm'
@@ -44,6 +44,8 @@ verifier "traitements : environnement protégé (600)" \
 verifier "traitements : rien dans /etc/environment" bash -c "! docker exec $trt grep -q NTFY_TOPIC /etc/environment"
 verifier "traitements : modules importables" docker exec -u newsia "$trt" \
     python -c "import traitements.main, traitements.veille, traitements.hebdo, traitements.rss.collecte"
+verifier "traitements : état de supervision écrit hors root" docker exec -u newsia "$trt" \
+    bash -c 'python -m traitements.alerte essai && grep -q echec /app/data/etat/traitement.json'
 
 # Une vraie tâche cron, avec le même préfixe que la crontab du projet
 prefixe=$(grep -m1 -oE 'newsia .*cd /app' traitements/crontab | sed 's/^newsia //')

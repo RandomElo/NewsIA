@@ -31,7 +31,7 @@ def test_nettoyer_epargne_podcasts_et_fenetre_suivante(fausse_base):
     main.nettoyer_articles_non_traites()
     sql, params = base.requetes[0]
     assert "embedding IS NULL" in sql and "podcast://" in sql and "date_ajout <" in sql
-    assert params == (FIN,) and base.commits == 1
+    assert params == (FIN, FIN, FIN) and base.commits == 1
 
 
 def test_cluster_zonebourse_vide():
@@ -56,7 +56,7 @@ def test_joindre_resumes_precedents():
 # ── lancer ───────────────────────────────────────────────────────────────────
 @pytest.fixture
 def chaine(monkeypatch):
-    j = {"etapes": [], "notifications": [], "selection": None, "zb": []}
+    j = {"etapes": [], "notifications": [], "selection": None, "zb": [], "positions": ("", 0.0)}
     articles = [{"titre": f"T{i}", "lien": f"u{i}", "source": "S", "description": ""} for i in range(4)]
 
     def etape(nom, resultat=None):
@@ -76,12 +76,14 @@ def chaine(monkeypatch):
         "analyser_clusters": etape("analyse", {"clusters": [{"id": "1", "cluster_ids": ["0", "99"]}],
                                                "importance_order": ["1"], "cout": 0.5}),
         "telecharger_et_enregistrer": etape("telechargement", telecharger),
-        "rag_pour_tous_les_clusters": etape("rag", [{"cluster_id": "1"}]),
-        "resumer_tous_les_clusters": etape("resumes", lambda r, c, n: [{"prix": 1.0, "args": (c, n)}]),
+        "rag_pour_tous_les_clusters": etape("rag", ([{"cluster_id": "1"}], [])),
+        "resumer_tous_les_clusters": etape("resumes", lambda r, c, n: ([{"prix": 1.0, "args": (c, n)}], [])),
+        "sujets_resumes_du_jour": lambda jour: set(),
         "recuperer_articles_zonebourse_du_jour": etape("zonebourse", lambda: j["zb"]),
         "resumer_cluster": etape("resume_zb", lambda c: {"prix": 0.25, "titre": c["titre"]}),
         "enregistrement_resumes": etape("enregistre_zb", lambda r: j.__setitem__("zb_enregistre", r)),
         "nettoyer_articles_non_traites": etape("nettoyage"),
+        "bloc_positions": lambda *a: j["positions"],
         "envoyer_notification": lambda *a: j["notifications"].append(a),
     }
     for nom, f in remplacements.items():
@@ -91,7 +93,7 @@ def chaine(monkeypatch):
 
 def test_lancer_enchaine_dans_l_ordre(chaine):
     main.lancer()
-    assert chaine["etapes"] == ["articles", "precedents", "clusters", "analyse", "telechargement", "rag",
+    assert chaine["etapes"] == ["precedents", "articles", "clusters", "analyse", "telechargement", "rag",
                                 "resumes", "zonebourse", "nettoyage"]
     assert chaine["selection"] == {"u0", "u1"}
     titre, message, tags = chaine["notifications"][0]
@@ -103,23 +105,32 @@ def test_lancer_enchaine_dans_l_ordre(chaine):
 
 def test_lancer_avec_zonebourse(chaine):
     chaine["zb"] = [{"id": 1}]
+    periode.definir_fin(FIN)
     main.lancer("Titre")
     assert chaine["etapes"][-3:] == ["resume_zb", "enregistre_zb", "nettoyage"]
-    assert chaine["zb_enregistre"] == [{"prix": 0.25, "titre": "Tour d'horizon ZoneBourse", "nb_articles_rss": 4}]
+    assert chaine["zb_enregistre"] == [{"prix": 0.25, "titre": "Tour d'horizon ZoneBourse", "nb_articles_rss": 4,
+                                        "date_resume": FIN + timedelta(seconds=1)}]
     titre, message, _ = chaine["notifications"][0]
     assert titre == "Titre" and "2 résumés" in message and "1,2500" in message
 
 
-def test_echec_zonebourse_n_arrete_pas(chaine, monkeypatch):
+def test_positions_ajoutees_au_tour_d_horizon(chaine, monkeypatch):
+    chaine["zb"], chaine["positions"] = [{"id": 1}], ("Alstom monte.", 0.5)
+    monkeypatch.setattr(main, "resumer_cluster", lambda c: {"prix": 0.25, "resume": "Marché."})
+    main.lancer()
+    assert chaine["zb_enregistre"][0]["resume"] == "Marché.\n\nAlstom monte."
+    assert chaine["zb_enregistre"][0]["prix"] == 0.75
+
+
+def test_echec_zonebourse_laisse_le_jour_a_reprendre(chaine, monkeypatch):
     chaine["zb"] = [{"id": 1}]
 
     def panne(c):
         raise requests.Timeout("lent")
 
     monkeypatch.setattr(main, "resumer_cluster", panne)
-    main.lancer()
-    assert chaine["etapes"][-1] == "nettoyage"
-    assert "1 résumés" in chaine["notifications"][0][1]
+    assert main.lancer() == "incomplet"
+    assert "nettoyage" not in chaine["etapes"] and chaine["notifications"] == []
 
 
 def test_analyse_impossible_ne_supprime_rien(chaine, monkeypatch):
@@ -127,9 +138,8 @@ def test_analyse_impossible_ne_supprime_rien(chaine, monkeypatch):
         raise requests.ConnectionError("hs")
 
     monkeypatch.setattr(main, "analyser_clusters", panne)
-    with pytest.raises(SystemExit) as e:
+    with pytest.raises(requests.ConnectionError):
         main.lancer()
-    assert e.value.code == 1
     assert "nettoyage" not in chaine["etapes"] and "telechargement" not in chaine["etapes"]
     assert chaine["notifications"] == []
 
@@ -171,9 +181,12 @@ def test_fin_de_fenetre_heure_de_paris(jour, attendu):
 
 def lancer_rattrapage(monkeypatch, *args):
     appels = []
-    monkeypatch.setattr(main, "lancer", lambda titre: appels.append((titre, periode.fin())))
-    monkeypatch.setattr("sys.argv", ["rattrapage", *args])
-    runpy.run_module("traitements.rattrapage", run_name="__main__")
+    monkeypatch.setattr(main, "lancer", lambda titre: appels.append((titre, periode.fin())) or "ok")
+    monkeypatch.setattr(main, "recuperer_articles_bdd", lambda: [{}] * 40)
+    monkeypatch.setattr(rattrapage, "sujets_resumes_du_jour", lambda jour: set())
+    code = rattrapage.lancer_commande(list(args))
+    if code:
+        raise SystemExit(code)
     return appels
 
 

@@ -128,7 +128,7 @@ def test_identifiants_de_sujet_non_numeriques_renumerotes(monkeypatch):
 def test_rag_garde_la_suite_de(monkeypatch):
     monkeypatch.setattr(generationRequete, "rag_pour_cluster", lambda t: {"cluster_id": t["id"], "articles": []})
     analyse = {"clusters": [{"id": "1", "suite_de": "R4"}], "importance_order": ["1"]}
-    assert generationRequete.rag_pour_tous_les_clusters(analyse)[0]["suite_de"] == "R4"
+    assert generationRequete.rag_pour_tous_les_clusters(analyse)[0][0]["suite_de"] == "R4"
 
 
 # ── RAG ──────────────────────────────────────────────────────────────────────
@@ -146,7 +146,7 @@ def test_rag_suit_l_ordre_d_importance(monkeypatch):
     monkeypatch.setattr(generationRequete, "rag_pour_cluster",
                         lambda t: {"cluster_id": t["id"], "articles": []})
     analyse = {"clusters": [{"id": "1"}, {"id": "2"}, {"id": "3"}], "importance_order": ["3", "inconnu", "1"]}
-    assert [r["cluster_id"] for r in generationRequete.rag_pour_tous_les_clusters(analyse)] == ["3", "1"]
+    assert [r["cluster_id"] for r in generationRequete.rag_pour_tous_les_clusters(analyse)[0]] == ["3", "1"]
 
 
 # ── rédaction ────────────────────────────────────────────────────────────────
@@ -231,17 +231,18 @@ def test_resumer_tous_repartit_le_cout_et_saute_les_echecs(redaction, monkeypatc
         return {"titre": c["titre"], "prix": 0.01}
 
     monkeypatch.setattr(resumeFinal, "resumer_cluster", resumer)
-    r = resumeFinal.resumer_tous_les_clusters(
-        [{"titre": t} for t in ("a", "panne", "vide", "b")], cout_analyse=0.5, nb_articles_rss=80)
+    r, echecs = resumeFinal.resumer_tous_les_clusters(
+        [{"titre": t, "cluster_id": t} for t in ("a", "panne", "vide", "b")], part_analyse=0.25, nb_articles_rss=80)
+    assert echecs == ["panne"]
     assert [x["titre"] for x in r] == ["a", "b"]
     assert [x["prix"] for x in r] == [pytest.approx(0.26)] * 2
     assert [x["nb_articles_rss"] for x in r] == [80, 80]
-    assert redaction["enregistres"] == [r]
+    assert redaction["enregistres"] == [[r[0]], [r[1]]]
 
 
 def test_resumer_tous_quand_tout_echoue(redaction):
-    assert resumeFinal.resumer_tous_les_clusters([], cout_analyse=1) == []
-    assert redaction["enregistres"] == [[]]
+    assert resumeFinal.resumer_tous_les_clusters([], part_analyse=1) == ([], [])
+    assert redaction["enregistres"] == []
 
 
 def test_clustering_en_mode_leaf(monkeypatch, fausse_base):

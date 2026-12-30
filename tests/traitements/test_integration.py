@@ -42,10 +42,12 @@ def test_rattrapage_respecte_la_fenetre(base_reelle):
     inserer(base_reelle, "dans", "u1", date=datetime(2026, 1, 5, 10))
     inserer(base_reelle, "après", "u2", date=datetime(2026, 1, 5, 23))
     inserer(base_reelle, "avant", "u3", date=datetime(2026, 1, 4, 20))
+    inserer(base_reelle, "périmé", "u4", date=datetime(2025, 12, 20))
     periode.definir_fin(datetime(2026, 1, 5, 22, 50))
     assert [a["lien"] for a in main.recuperer_articles_bdd()] == ["u1"]
     main.nettoyer_articles_non_traites()
-    assert urls(base_reelle) == ["u2"]
+    # Le jour précédent, peut-être en échec, reste rattrapable ; les restes de plus de 7 jours partent
+    assert urls(base_reelle) == ["u2", "u3"]
 
 
 def test_nettoyage(base_reelle):
@@ -121,8 +123,9 @@ def test_veille_sql(base_reelle):
     ecarte = {**article, "url": "u2"}
     veille.enregistrer([article, vieux], [ecarte])
     veille.enregistrer([{**article, "titre": "autre"}], [])
+    # Gardés sans limite de durée
     assert base_reelle("SELECT url, titre, statut FROM veille_articles ORDER BY url") == [
-        ("u1", "autre", "retenu"), ("u2", "T", "ecarte")]
+        ("u0", "T", "retenu"), ("u1", "autre", "retenu"), ("u2", "T", "ecarte")]
     assert veille.urls_connues(["u1", "u2", "u9"]) == {"u1", "u2"}
 
 
@@ -220,7 +223,7 @@ def test_chaine_du_soir_panne_llm_ne_supprime_rien(monde, monkeypatch):
         return normal(url, **k)
 
     monkeypatch.setattr(client._session, "post", post)
-    with pytest.raises(SystemExit):
+    with pytest.raises(requests.ConnectionError):
         main.lancer()
     assert sql("SELECT count(*) FROM articles") == [(13,)]
     assert sql("SELECT count(*) FROM resumes") == [(0,)]

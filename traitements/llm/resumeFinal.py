@@ -1,8 +1,11 @@
-import requests
+import psycopg2
+
 from traitements.bdd.enregistrementResumes import enregistrement_resumes
 from traitements.bdd.enregistrementCluster import enregistrer_cluster
 from traitements.llm.client import appeler_chat
 from traitements.journal import log
+
+ERREURS_BASE = (psycopg2.OperationalError, psycopg2.InterfaceError)
 
 MODEL = "gpt-6-luna"
 EFFORTS = "low"
@@ -93,29 +96,32 @@ Articles :
     }
 
 
-def resumer_tous_les_clusters(rag_resultats: list[dict], cout_analyse: float = 0,
-                              nb_articles_rss: int | None = None) -> list[dict]:
+def resumer_tous_les_clusters(rag_resultats: list[dict], part_analyse: float = 0,
+                              nb_articles_rss: int | None = None) -> tuple[list[dict], list[str]]:
     """
-    Prend tous les résultats RAG et génère un résumé pour chaque cluster.
-    Retourne la liste dans l'ordre d'importance (celui du RAG).
-    cout_analyse : coût de l'appel GPT de choix des clusters, réparti à parts égales
-    sur les résumés pour que la somme des prix corresponde au coût réel de la journée.
+    Résume chaque sujet dans l'ordre d'importance et enregistre chaque résumé dès qu'il est obtenu,
+    pour qu'un nouvel essai ne refasse que les sujets manquants.
+    part_analyse : part du coût de l'appel GPT de choix des sujets ajoutée au prix de chaque résumé,
+    pour que la somme des prix corresponde au coût réel de la journée.
     nb_articles_rss : nombre d'articles RSS collectés qui ont servi au run, recopié sur chaque résumé.
+    Retourne (résumés enregistrés, identifiants des sujets en échec).
     """
     resultats = []
+    echecs = []
     for cluster_rag in rag_resultats:
-        # Un cluster en échec (même après les retries) ne doit pas faire perdre les autres
+        # Un sujet en échec (même après les retries) ne doit pas faire perdre les autres
         try:
             resume = resumer_cluster(cluster_rag)
-        except requests.RequestException as e:
-            log.error(f"[!] Résumé '{cluster_rag['titre']}' impossible : {e}")
+            if not resume:
+                continue
+            resume["prix"] += part_analyse
+            resume["nb_articles_rss"] = nb_articles_rss
+            enregistrement_resumes([resume])
+        except ERREURS_BASE:
+            raise  # base indisponible : inutile de payer d'autres appels
+        except Exception as e:
+            log.error(f"[!] Résumé '{cluster_rag.get('titre')}' impossible : {e}")
+            echecs.append(str(cluster_rag.get("cluster_id")))
             continue
-        if resume:
-            resultats.append(resume)
-
-    for resume in resultats:
-        resume["prix"] += cout_analyse / len(resultats)
-        resume["nb_articles_rss"] = nb_articles_rss
-
-    enregistrement_resumes(resultats)
-    return resultats
+        resultats.append(resume)
+    return resultats, echecs

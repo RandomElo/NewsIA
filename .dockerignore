@@ -7,3 +7,4 @@
 .git
 **/*.log
 api/tests/
+data/

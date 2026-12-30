@@ -79,3 +79,11 @@ def test_valeur_inconnue_arrete_sans_rien_perdre(base):
         migrer(base)
     assert type_de(base, "resumes", "cluster_id") == [("text",)]
     assert base("SELECT cluster_id FROM resumes ORDER BY titre") == [("3",), ("t-inconnu",)]
+
+
+def test_colonne_embedding_titre_ajoutee_a_une_base_existante(base):
+    base((RACINE / "tests" / "schema_reference.sql").read_text(encoding="utf-8"))
+    base("ALTER TABLE articles DROP COLUMN embedding_titre")
+    migrer(base)
+    migrer(base)
+    assert type_de(base, "articles", "embedding_titre") == [("vector(1024)",)]

@@ -17,7 +17,8 @@ sys.path.insert(0, str(RACINE))
 # Avant tout import des traitements : sinon load_dotenv() lirait le vrai .env du projet
 dotenv.load_dotenv = lambda *a, **k: False
 for variable in ("BDD_URL", "LITELLM_PROXY_URL", "LITELLM_API_KEY", "NTFY_TOPIC",
-                 "DISCORD_WEBHOOK", "VEILLE_MODELE"):
+                 "DISCORD_WEBHOOK", "VEILLE_MODELE",
+                 "BOURSE_API_URL", "BOURSE_API_KEY", "POSITIONS_SEUIL_PCT"):
     os.environ.pop(variable, None)
 
 _connect = socket.socket.connect
@@ -46,6 +47,14 @@ def periode_neuve():
     periode._fin = None
     yield
     periode._fin = None
+
+
+@pytest.fixture(autouse=True)
+def etat_isole(monkeypatch, tmp_path):
+    """État des traitements et verrou dans un dossier propre à chaque test."""
+    from traitements import etat, verrou
+    monkeypatch.setattr(etat, "DOSSIER_ETAT", tmp_path / "etat")
+    monkeypatch.setattr(verrou, "CHEMIN", str(tmp_path / "verrou"))
 
 
 # ── Base simulée ─────────────────────────────────────────────────────────────

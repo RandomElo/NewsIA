@@ -41,6 +41,12 @@ services:
       LITELLM_API_KEY: ${LITELLM_API_KEY:-}
       VEILLE_MODELE: ${VEILLE_MODELE:-gpt-6-luna}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
+      BOURSE_API_URL: ${BOURSE_API_URL:-http://bourse-api:8140}
+      BOURSE_API_KEY: ${BOURSE_API_KEY:-}
+      POSITIONS_SEUIL_PCT: ${POSITIONS_SEUIL_PCT:-3}
+    volumes:
+      # État des traitements : data/etat/traitement.json est lu par la supervision de l'hôte
+      - ./data:/app/data
     networks:
       - default
       - commun

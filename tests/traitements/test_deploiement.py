@@ -24,6 +24,8 @@ def horaire(module):
     ("traitements.main", "50 23 * * 1-5"),
     ("traitements.hebdo", "50 23 * * 0"),
     ("traitements.veille", "0 7,19 * * *"),
+    ("traitements.rattrapage --essai", "30 1 * * 2-6"),
+    ("traitements.rattrapage --manquants", "30 6 * * 2-6"),
 ])
 def test_horaires(module, attendu):
     assert horaire(module) == attendu
@@ -37,7 +39,7 @@ def test_modules_lances_existent():
 
 
 def test_echecs_alertes():
-    for module in ("traitements.main", "traitements.hebdo"):
+    for module in ("traitements.main", "traitements.hebdo", "traitements.rattrapage"):
         ligne = next(j[6] for j in JOBS if f"-m {module} " in j[6])
         assert "|| python -m traitements.alerte" in ligne
 

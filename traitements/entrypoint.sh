@@ -10,6 +10,9 @@ rm -f "$FICHIER_ENV"
 chown "${UTILISATEUR_CRON:-newsia}" "$FICHIER_ENV"
 
 echo "[entrypoint] Démarrage de cron (TZ=$(cat /etc/timezone))"
+# Volume ./data (état des traitements) : créé par Docker en root, les tâches doivent y écrire
+mkdir -p /app/data
+chown -R "${UTILISATEUR_CRON:-newsia}" /app/data
 cron
 
 # Garde le conteneur au premier plan et fait remonter les logs des jobs

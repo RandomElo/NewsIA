@@ -7,7 +7,7 @@ def enregistrement_resumes(resumes: list[dict]) -> None:
     """
     Sauvegarde une liste de résumés en BDD.
     resumes : list[dict] — chaque dict { cluster_id, titre, resume, cluster_id_fk (optionnel), prix (optionnel),
-               nb_articles_rss (optionnel) }
+               nb_articles_rss (optionnel), date_resume (optionnel, sinon la fin de fenêtre) }
     """
     if not resumes:
         return
@@ -20,7 +20,7 @@ def enregistrement_resumes(resumes: list[dict]) -> None:
         valeurs = []
         for r in resumes:
             valeurs += [r["cluster_id"], r["titre"], r["resume"], r.get("cluster_id_fk"), r.get("prix"),
-                        r.get("nb_articles_rss"), fin()]
+                        r.get("nb_articles_rss"), r.get("date_resume") or fin()]
         cursor.execute(
             "INSERT INTO resumes (cluster_id, titre, resume, cluster_id_fk, prix, nb_articles_rss, date_resume) "
             "VALUES " + ", ".join([ligne] * len(resumes)),

@@ -7,7 +7,13 @@ SHELL=/bin/bash
 
 # Traitement principal (clustering, résumés) du lundi au vendredi à 23h50 (pas de résumé
 # le samedi). En cas d'échec, une alerte part sur Discord.
-50 23 * * 1-5 newsia . /etc/newsia.env && cd /app && python -m traitements.main >> /var/log/cron.log 2>&1 || python -m traitements.alerte "Le traitement de 23h50 a échoué, aucun résumé généré. Voir docker logs news-traitements." >> /var/log/cron.log 2>&1
+50 23 * * 1-5 newsia . /etc/newsia.env && cd /app && python -m traitements.main >> /var/log/cron.log 2>&1 || python -m traitements.alerte "Traitement de 23h50 en échec, nouvel essai à 01h30. Voir docker logs news-traitements." >> /var/log/cron.log 2>&1
+
+# Nouvel essai à 01h30 si le traitement de la veille est absent ou incomplet
+30 1 * * 2-6 newsia . /etc/newsia.env && cd /app && python -m traitements.rattrapage --essai >> /var/log/cron.log 2>&1 || python -m traitements.alerte "Nouvel essai de 01h30 en échec, rattrapage à 06h30. Voir docker logs news-traitements." >> /var/log/cron.log 2>&1
+
+# Rattrapage à 06h30 des jours ouvrés manquants des 5 derniers jours
+30 6 * * 2-6 newsia . /etc/newsia.env && cd /app && python -m traitements.rattrapage --manquants >> /var/log/cron.log 2>&1 || python -m traitements.alerte "Rattrapage de 06h30 en échec. Voir docker logs news-traitements." >> /var/log/cron.log 2>&1
 
 # Bilan de la semaine le dimanche à 23h50 : synthèse des résumés des 7 derniers jours
 # (ignoré s'il y a moins de 2 jours de résumés).
