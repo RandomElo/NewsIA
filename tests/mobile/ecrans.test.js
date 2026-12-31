@@ -8,6 +8,7 @@ import ArticleCard from "../../mobile/src/components/ArticleCard.js";
 import HomeScreen from "../../mobile/src/screens/HomeScreen.js";
 import VeilleScreen from "../../mobile/src/screens/VeilleScreen.js";
 import App from "../../mobile/App.js";
+import { DELAI_LECTURE } from "../../mobile/src/utils/lecture.js";
 import { monter, attendre, textes, appuyer, bouton, reponse } from "./rendu.js";
 
 const AUJOURDHUI = "2026-01-15";
@@ -30,8 +31,8 @@ beforeEach(() => {
         collectes: { nbCollectes: 2, nbArticlesRecuperes: 30, collectes: [{ heure: "09:01", nbArticlesFlux: 44 }] },
         veille: {
             articles: [
-                { titre: "Modèle", description: "Résumé du modèle", url: "https://v.example", source: "Src", date: "2026-01-14T07:00:00Z" },
-                { titre: "Faille", description: "Résumé de la faille", url: "https://f.example", source: "CERT", date: "2026-01-13T07:00:00Z" },
+                { titre: "Modèle", description: "Résumé du modèle", url: "https://v.example", source: "Src", date: "2026-01-14T07:00:00Z", ajout: "2026-01-14T18:00:00Z" },
+                { titre: "Faille", description: "Résumé de la faille", url: "https://f.example", source: "CERT", date: "2026-01-13T07:00:00Z", ajout: "2026-01-13T18:00:00Z" },
             ],
         },
         panne: false,
@@ -77,14 +78,15 @@ describe("carte d'article", () => {
         expect(Clipboard.setStringAsync).toHaveBeenCalledWith("Résumé");
     });
 
-    it("bascule lu / non lu", async () => {
-        const basculer = vi.fn();
-        const r = await monter(<ArticleCard article={article} onToggleLu={basculer} />);
-        await appuyer(r, "Marquer comme lu");
-        expect(basculer).toHaveBeenCalled();
-        await act(async () => { r.update(<ArticleCard article={article} lu onToggleLu={basculer} />); });
+    it("se marque lu à la copie ou à l'ouverture des sources, sans bouton à cocher", async () => {
+        const lu = vi.fn();
+        const r = await monter(<ArticleCard article={article} onLu={lu} />);
+        expect(textes(r)).not.toContain("Lu");
+        await act(async () => { r.root.findAll((n) => n.type === "TouchableOpacity")[0].props.onPress(); });
+        await appuyer(r, "Voir les 2 sources");
+        expect(lu).toHaveBeenCalledTimes(2);
+        await act(async () => { r.update(<ArticleCard article={article} lu onLu={lu} />); });
         expect(textes(r)).toContain("Lu");
-        expect(() => bouton(r, "Marquer comme non lu")).not.toThrow();
     });
 
     it("sans source, pas de bouton", async () => {
@@ -156,13 +158,50 @@ describe("écran Actus", () => {
         expect(r.root.findAll((n) => n.type === "Calendar")).toHaveLength(0);
     });
 
-    it("marque un résumé comme lu et le mémorise", async () => {
-        const r = await monter(<HomeScreen />);
-        const premier = r.root.findAll((n) => n.props.accessibilityLabel === "Marquer comme lu" && n.type === "TouchableOpacity")[0];
-        await act(async () => { premier.props.onPress(); });
+    const afficher = async (r, titres, regle = 0) => {
+        const liste = r.root.find((n) => n.type === "FlatList");
+        await act(async () => {
+            liste.props.viewabilityConfigCallbackPairs[regle].onViewableItemsChanged({ viewableItems: titres.map((titre) => ({ item: { titre } })) });
+        });
+    };
+    const patienter = async (ms) => {
+        await act(async () => { vi.advanceTimersByTime(ms); });
         await attendre();
-        expect(textes(r).some((x) => x.includes("1 lu"))).toBe(true);
-        expect(JSON.parse(stockage.donnees.get(`lus_${HIER}`))).toEqual(["Premier"]);
+    };
+    const minuteursSimules = () => vi.useFakeTimers({
+        toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date(`${AUJOURDHUI}T10:00:00`),
+    });
+    const lusMemorises = () => JSON.parse(stockage.donnees.get(`lus_${HIER}`) ?? "[]");
+
+    it("marque comme lus les résumés restés à l'écran, sans en perdre", async () => {
+        minuteursSimules();
+        const r = await monter(<HomeScreen />);
+        await afficher(r, ["Premier"]);
+        await afficher(r, ["Second"], 1); // carte haute : seconde règle
+        await patienter(DELAI_LECTURE - 1);
+        expect(lusMemorises()).toEqual([]);
+        await patienter(1);
+        expect(lusMemorises()).toEqual(["Premier", "Second"]);
+        expect(textes(r).some((x) => x.includes("2 lus"))).toBe(true);
+    });
+
+    it("ignore un résumé qui ne fait que passer, l'onglet masqué et l'appli en arrière-plan", async () => {
+        minuteursSimules();
+        const r = await monter(<HomeScreen />);
+        await afficher(r, ["Premier"]);
+        await patienter(DELAI_LECTURE / 2);
+        await afficher(r, ["Second"]);
+        await patienter(DELAI_LECTURE / 2);
+        expect(lusMemorises()).toEqual([]);
+        await act(async () => { emettreEtat("background"); });
+        await patienter(DELAI_LECTURE);
+        expect(lusMemorises()).toEqual([]);
+        await act(async () => { r.update(<HomeScreen actif={false} />); });
+        await act(async () => { emettreEtat("active"); });
+        await attendre();
+        await afficher(r, ["Second"]);
+        await patienter(DELAI_LECTURE);
+        expect(lusMemorises()).toEqual([]);
     });
 
     it("défile depuis le sommaire", async () => {
@@ -197,8 +236,9 @@ describe("écran Veille", () => {
     it("liste tous les articles avec leur résumé, dans l'ordre reçu, et ouvre le lien", async () => {
         const r = await monter(<VeilleScreen />);
         const t = textes(r);
-        expect(t).toEqual(expect.arrayContaining(["Veille tech", "Modèle", "Résumé du modèle", "Src · 14/01/2026",
-            "Faille", "Résumé de la faille", "CERT · 13/01/2026"]));
+        expect(t).toEqual(expect.arrayContaining(["Veille tech", "Modèle", "Résumé du modèle", "Src", "Mercredi 14 janvier 2026",
+            "Faille", "Résumé de la faille", "CERT", "Mardi 13 janvier 2026"]));
+        expect(t.join()).not.toContain("14/01/2026");
         expect(t.indexOf("Modèle")).toBeLessThan(t.indexOf("Faille"));
         await appuyer(r, "Modèle");
         expect(Linking.openURL).toHaveBeenCalledWith("https://v.example");

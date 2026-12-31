@@ -289,8 +289,9 @@ def sources(monkeypatch):
     return avec
 
 
-def test_lire_sources_filtre_et_limite(sources):
+def test_lire_sources_filtre_et_limite(sources, monkeypatch):
     liens = "https://x.example/"
+    monkeypatch.setattr(veille, "PAR_SOURCE", 3)
     articles = sources({
         "https://a.example/f": [entree(liens + "vieux", 8), entree(liens + "3", 3), entree(liens + "1", 1),
                                 entree(liens + "4", 4), entree(liens + "2", 2), entree("ftp://x.example/f"),
@@ -338,17 +339,28 @@ def test_demander_json(monkeypatch, emballage):
     assert veille.demander_json("x", []) == ([1, 2], 0.001)
 
 
-def test_tri_ordonne_par_interet_et_plafonne(monkeypatch):
-    llm(monkeypatch, lambda lot, n: json.dumps([3, 1, 1, 99, -1]))
+def notes(*valeurs):
+    return json.dumps([{"i": i, "n": n} for i, n in enumerate(valeurs)])
+
+
+def test_tri_note_seuil_et_ordre(monkeypatch):
+    llm(monkeypatch, lambda lot, n: notes(7, 9, 6, 42))  # le 5e est oublié
+    articles = [{**a, "source": a["url"]} for a in articles_veille(5)]
+    retenus, ecartes = veille.trier(articles)
+    assert [(a["titre"], a["score"]) for a in retenus] == [("Title 3", 10), ("Title 1", 9), ("Title 0", 7)]
+    assert [(a["titre"], a["score"]) for a in ecartes] == [("Title 2", 6)]
+
+
+def test_tri_plafonne_par_source_et_par_passage(monkeypatch):
+    llm(monkeypatch, lambda lot, n: notes(*[8] * len(lot)))
     retenus, ecartes = veille.trier(articles_veille(5))
-    assert [a["titre"] for a in retenus] == ["Title 3", "Title 1"]
-    assert sorted(a["titre"] for a in ecartes) == ["Title 0", "Title 2", "Title 4"]
-    llm(monkeypatch, lambda lot, n: json.dumps(list(range(len(lot)))))
-    retenus, ecartes = veille.trier(articles_veille(veille.MAX_PAR_PASSAGE + 5))
-    assert len(retenus) == veille.MAX_PAR_PASSAGE and len(ecartes) == 5
+    assert (len(retenus), len(ecartes)) == (veille.MAX_PAR_SOURCE, 5 - veille.MAX_PAR_SOURCE)
+    articles = [{**a, "source": a["url"]} for a in articles_veille(veille.MAX_PAR_PASSAGE + 5)]
+    retenus, ecartes = veille.trier(articles)
+    assert (len(retenus), len(ecartes)) == (veille.MAX_PAR_PASSAGE, 5)
 
 
-@pytest.mark.parametrize("reponse_llm", ["pas du json", '{"a": 1}', '["abc"]'])
+@pytest.mark.parametrize("reponse_llm", ["pas du json", '{"a": 1}', '["abc"]', '[{"i": 0}]'])
 def test_tri_en_echec_sera_retente(monkeypatch, reponse_llm):
     llm(monkeypatch, lambda lot, n: reponse_llm)
     assert veille.trier(articles_veille(2)) == ([], [])
@@ -405,7 +417,7 @@ def test_extraire_article(monkeypatch):
 def test_lancer_veille_ne_trie_que_les_nouveaux(monkeypatch):
     j = []
     articles = articles_veille(3) + [{"url": "https://v.example/m", "titre": "Node.js 24.3.1", "description": "d"}]
-    monkeypatch.setattr(veille, "lire_sources", lambda: articles)
+    monkeypatch.setattr(veille, "lire_sources", lambda: articles + [articles[1]])  # doublon entre deux flux
     monkeypatch.setattr(veille, "urls_connues", lambda u: {u[0], u[2]})
     monkeypatch.setattr(veille, "trier", lambda a: j.append([x["titre"] for x in a]) or (a, []))
     monkeypatch.setattr(veille, "resumer", lambda a: a)

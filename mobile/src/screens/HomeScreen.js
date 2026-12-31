@@ -14,6 +14,7 @@ import ArticleCard from '../components/ArticleCard';
 import { fetchArticlesForDate, fetchCollectesForDate, coutTotal } from '../api/articles';
 import { getCachedArticles, setCachedArticles, cleanOldCache } from '../utils/cache';
 import { getLus, setLu, cleanOldLus } from '../utils/lus';
+import { useLectureAuto } from '../utils/lecture';
 import { majRappel, recalculerRappel, initialiserRappel } from '../utils/rappel';
 import { todayIso, yesterdayIso, decalerIso, formatDisplayDate, formatPrix } from '../utils/dates';
 import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react-native';
@@ -41,8 +42,15 @@ LocaleConfig.locales['fr'] = {
 LocaleConfig.defaultLocale = 'fr';
 
 const VIDE = { nbArticlesRecuperes: null, resumes: [] };
+// Une carte compte comme affichée quand 60 % de sa hauteur est à l'écran, ou quand elle
+// occupe 60 % de l'écran (bilan du dimanche, plus haut que la zone visible)
+const VISIBILITES = [
+    { itemVisiblePercentThreshold: 60 },
+    { viewAreaCoveragePercentThreshold: 60 },
+];
 
-export default function HomeScreen() {
+// actif : faux quand l'onglet est masqué (rien ne doit alors être marqué comme lu)
+export default function HomeScreen({ actif = true }) {
     const today = todayIso();
     const [derniereEdition, setDerniereEdition] = useState(yesterdayIso);
     const [selectedDate, setSelectedDate] = useState(derniereEdition);
@@ -54,6 +62,16 @@ export default function HomeScreen() {
     const [collectes, setCollectes] = useState(null);
     const [dateAffichee, setDateAffichee] = useState(null);
     const [lus, setLus] = useState([]);
+    const [visibles, setVisibles] = useState([]);
+    // La FlatList exige des règles et des fonctions stables
+    const parRegle = useRef(VISIBILITES.map(() => []));
+    const reglesVisibilite = useRef(VISIBILITES.map((viewabilityConfig, regle) => ({
+        viewabilityConfig,
+        onViewableItemsChanged: ({ viewableItems }) => {
+            parRegle.current[regle] = viewableItems.map((v) => v.item.titre);
+            setVisibles([...new Set(parRegle.current.flat())]);
+        },
+    }))).current;
     const listeRef = useRef(null);
     const selectedDateRef = useRef(selectedDate);
     const derniereEditionRef = useRef(derniereEdition);
@@ -68,9 +86,11 @@ export default function HomeScreen() {
 
     // État « lu » du jour affiché
     useEffect(() => {
-        let actif = true;
-        getLus(selectedDate).then((l) => actif && setLus(l));
-        return () => { actif = false; };
+        let courant = true;
+        setVisibles([]);
+        parRegle.current = VISIBILITES.map(() => []);
+        getLus(selectedDate).then((l) => courant && setLus(l));
+        return () => { courant = false; };
     }, [selectedDate]);
 
     // La notification persistante suit la dernière édition : mise à jour à chaque chargement ou lecture
@@ -80,12 +100,14 @@ export default function HomeScreen() {
         }
     }, [articles, dateAffichee, selectedDate, derniereEdition, lus]);
 
-    const basculerLu = async (titre) => {
+    const marquerLu = async (titre) => {
         const jour = selectedDate;
-        const dejaLu = lus.includes(titre);
-        const suivant = await setLu(jour, titre, !dejaLu);
+        if (lus.includes(titre)) return;
+        const suivant = await setLu(jour, titre, true);
         if (jour === selectedDateRef.current) setLus(suivant);
     };
+
+    useLectureAuto(visibles, actif && !showCalendar && !loading && dateAffichee === selectedDate, marquerLu);
 
     // Les résumés du jour n'existent qu'après 23 h 50 : en attendant, on suit les collectes RSS
     const loadCollectes = useCallback(async (isoDate) => {
@@ -297,15 +319,16 @@ export default function HomeScreen() {
                 <FlatList
                     ref={listeRef}
                     data={resumes}
-                    keyExtractor={(_, index) => String(index)}
+                    keyExtractor={(item, index) => `${dateAffichee}-${index}-${item.titre}`}
                     renderItem={({ item }) => (
                         <ArticleCard
                             article={item}
                             lu={lus.includes(item.titre)}
-                            onToggleLu={() => basculerLu(item.titre)}
+                            onLu={() => marquerLu(item.titre)}
                         />
                     )}
                     extraData={lus}
+                    viewabilityConfigCallbackPairs={reglesVisibilite}
                     contentContainerStyle={styles.list}
                     onScrollToIndexFailed={onScrollToIndexFailed}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

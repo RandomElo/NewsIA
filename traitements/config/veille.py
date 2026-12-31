@@ -37,8 +37,19 @@ SOURCES = [
     {"source": "The Register", "lien": "https://www.theregister.com/headlines.atom"},
     {"source": "Ars Technica", "lien": "https://feeds.arstechnica.com/arstechnica/index"},
     {"source": "Hacker News", "lien": "https://hnrss.org/frontpage?points=250"},
+    {"source": "React", "lien": "https://react.dev/rss.xml"},
+    {"source": "TypeScript", "lien": "https://devblogs.microsoft.com/typescript/feed/"},
+    {"source": "Vite", "lien": "https://vite.dev/blog.rss"},
+    {"source": "Tailwind CSS", "lien": "https://tailwindcss.com/feeds/feed.xml"},
+    {"source": "Tailscale", "lien": "https://tailscale.com/blog/index.xml"},
+    {"source": "selfh.st", "lien": "https://selfh.st/rss/"},
+    {"source": "Cachem", "lien": "https://www.cachem.fr/feed/"},
+    {"source": "Stéphane Robert", "lien": "https://blog.stephane-robert.info/rss.xml"},
+    {"source": "Zataz", "lien": "https://www.zataz.com/feed/"},
 ]
 
-PAR_SOURCE = 3         # articles les plus récents lus par source et par passage
-MAX_PAR_PASSAGE = 15   # articles résumés au maximum par passage : c'est ce qui plafonne le coût
+PAR_SOURCE = 8         # articles les plus récents lus par source et par passage (noter un titre coûte peu)
+NOTE_MIN = 7           # note d'intérêt (0 à 10) en dessous de laquelle un article est écarté
+MAX_PAR_SOURCE = 2     # articles retenus au maximum par source et par passage
+MAX_PAR_PASSAGE = 10   # articles résumés au maximum par passage : c'est ce qui plafonne le coût
 AGE_MAX_JOURS = 7      # un article plus vieux n'est pas gardé

@@ -15,15 +15,22 @@ export async function getLus(isoDate) {
     }
 }
 
-export async function setLu(isoDate, titre, lu) {
-    const lus = await getLus(isoDate);
-    const suivant = lu ? [...new Set([...lus, titre])] : lus.filter((t) => t !== titre);
-    try {
-        await AsyncStorage.setItem(PREFIX + isoDate, JSON.stringify(suivant));
-    } catch (e) {
-        // stockage indisponible : on ignore
-    }
-    return suivant;
+// Les écritures se suivent : plusieurs résumés peuvent être lus au même instant
+let file = Promise.resolve();
+
+export function setLu(isoDate, titre, lu) {
+    const ecriture = file.then(async () => {
+        const lus = await getLus(isoDate);
+        const suivant = lu ? [...new Set([...lus, titre])] : lus.filter((t) => t !== titre);
+        try {
+            await AsyncStorage.setItem(PREFIX + isoDate, JSON.stringify(suivant));
+        } catch (e) {
+            // stockage indisponible : on ignore
+        }
+        return suivant;
+    });
+    file = ecriture.catch(() => {});
+    return ecriture;
 }
 
 // Supprime l'état « lu » des jours sortis du cache

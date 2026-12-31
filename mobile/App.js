@@ -19,7 +19,7 @@ function Contenu() {
     <View style={styles.racine}>
       {/* Les deux écrans restent montés : l'état (date, liste ouverte) survit au changement d'onglet */}
       <View style={[styles.ecran, onglet !== 'actus' && styles.cache]}>
-        <HomeScreen />
+        <HomeScreen actif={onglet === 'actus'} />
       </View>
       <View style={[styles.ecran, onglet !== 'veille' && styles.cache]}>
         <VeilleScreen />

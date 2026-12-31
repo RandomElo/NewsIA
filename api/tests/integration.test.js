@@ -47,18 +47,22 @@ describe.skipIf(!URL_TEST)("API sur Postgres", () => {
         expect(r.body).toEqual({ articles: [] });
     });
 
-    it("/veille ne garde que les articles retenus des 7 jours, du plus récent au plus ancien", async () => {
+    it("/veille garde les articles retenus depuis 7 jours, par jour de récupération puis par intérêt", async () => {
         await client.query(`CREATE TABLE veille_articles (id SERIAL, url TEXT UNIQUE, titre TEXT, description TEXT,
-            source TEXT, statut TEXT, date_publication TIMESTAMP)`);
-        await client.query(`INSERT INTO veille_articles (url, titre, description, source, statut, date_publication) VALUES
-            ('https://a', 'ancien', '', 's', 'retenu', (NOW() AT TIME ZONE 'UTC') - INTERVAL '8 days'),
-            ('https://b', 'vieux', '', 's', 'retenu', (NOW() AT TIME ZONE 'UTC') - INTERVAL '2 days'),
-            ('https://c', 'neuf', 'd', 's', 'retenu', (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour'),
-            ('https://d', 'écarté', 'd', 's', 'ecarte', (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour'),
-            ('https://e', 'sans statut', 'd', 's', NULL, (NOW() AT TIME ZONE 'UTC') - INTERVAL '1 hour')`);
+            source TEXT, statut TEXT, score SMALLINT, date_publication TIMESTAMP, date_ajout TIMESTAMP)`);
+        await client.query(`INSERT INTO veille_articles (url, titre, description, source, statut, score, date_publication, date_ajout)
+            SELECT url, titre, '', 's', statut, score, m - age, m - age
+            FROM (SELECT date_trunc('day', NOW() AT TIME ZONE 'UTC') - INTERVAL '12 hours' AS m) j,
+            (VALUES ('a', 'trop vieux', 'retenu', 10, INTERVAL '8 days'),
+                    ('b', 'avant-veille', 'retenu', 10, INTERVAL '2 days'),
+                    ('c', 'moyen', 'retenu', 7, INTERVAL '0'),
+                    ('d', 'fort', 'retenu', 9, INTERVAL '1 hour'),
+                    ('e', 'sans note', 'retenu', NULL, INTERVAL '0'),
+                    ('f', 'écarté', 'ecarte', 9, INTERVAL '0'),
+                    ('g', 'sans statut', NULL, 9, INTERVAL '0')) AS v(url, titre, statut, score, age)`);
         const r = await request(app).get("/veille");
-        expect(r.body.articles.map(a => a.titre)).toEqual(["neuf", "vieux"]);
-        expect(r.body.articles[0].date).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+        expect(r.body.articles.map(a => a.titre)).toEqual(["fort", "moyen", "sans note", "avant-veille"]);
+        expect(r.body.articles[0].ajout).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
     });
 
     it("/collectes trie les passages par heure et cumule dans cet ordre", async () => {

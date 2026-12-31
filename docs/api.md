@@ -135,14 +135,15 @@ Le suivi a commencé le 08/10/2026 : les jours précédents renvoient `nbCollect
 
 ## `GET /veille`
 
-Articles de veille technologique des 7 derniers jours, en une seule liste du plus récent au plus ancien.
+Articles de veille technologique récupérés depuis 7 jours, en une seule liste : par jour de récupération
+(`ajout`, heure de Paris, le plus récent d'abord), puis du plus intéressant au moins intéressant.
 Seuls les articles jugés intéressants sont renvoyés, avec un titre et un résumé (`description`) en français ;
 `url` mène à l'article d'origine.
 Remplie deux fois par jour (7 h et 19 h) par `traitements/veille.py` ; liste vide tant que la veille n'a jamais tourné.
 
 ```json
 { "articles": [ { "titre": "...", "description": "...", "url": "https://...", "source": "IT-Connect",
-                  "date": "2026-12-23T00:00:00Z" } ] }
+                  "date": "2026-12-23T00:00:00Z", "ajout": "2026-12-23T06:00:00Z" } ] }
 ```
 
 ## Limites

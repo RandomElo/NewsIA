@@ -30,6 +30,7 @@ def verifier_schema(sql):
     assert type_de(sql, "articles", "embedding") == [("vector(1024)",)]
     assert type_de(sql, "veille_articles", "statut") == [("text",)]
     assert type_de(sql, "veille_articles", "categorie") == []
+    assert type_de(sql, "veille_articles", "score") == [("smallint",)]
     index = index_de(sql)
     for attendu in ("USING hnsw (embedding vector_cosine_ops)", "resumes USING btree (date_resume",
                     "cluster_articles USING btree (cluster_id", "articles USING btree (date_ajout",

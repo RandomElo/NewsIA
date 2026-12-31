@@ -42,13 +42,13 @@ def test_sources_de_veille_valides():
 
 def test_durees_veille():
     c = config_veille
-    assert (c.PAR_SOURCE, c.MAX_PAR_PASSAGE, c.AGE_MAX_JOURS) == (3, 15, 7)
+    assert (c.PAR_SOURCE, c.NOTE_MIN, c.MAX_PAR_SOURCE, c.MAX_PAR_PASSAGE, c.AGE_MAX_JOURS) == (8, 7, 2, 10, 7)
 
 
 def test_sources_de_veille_ajoutees():
     noms = {s["source"] for s in config_veille.SOURCES}
     assert {"The Verge IA", "MIT Technology Review", "Google AI", "Schneier on Security", "SecurityWeek",
-            "Smashing Magazine"} <= noms
+            "Smashing Magazine", "IT-Connect", "React", "Tailscale"} <= noms
 
 
 def test_interets():

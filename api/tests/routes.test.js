@@ -213,12 +213,13 @@ describe("GET /veille", () => {
         expect(r.body).toEqual({ articles: [ligne(2), ligne(1)] });
     });
 
-    it("se limite aux articles retenus des 7 derniers jours, du plus récent au plus ancien", async () => {
+    it("se limite aux articles récupérés depuis 7 jours, par jour de récupération puis par intérêt", async () => {
         await request(app).get("/veille");
         const sql = faux.bdd.query.mock.calls[0][0];
         expect(sql).toContain("statut = 'retenu'");
         expect(sql).toContain("INTERVAL '7 days'");
-        expect(sql).toContain("ORDER BY date_publication DESC");
+        expect(sql).toContain("date_ajout >=");
+        expect(sql).toContain("score DESC NULLS LAST");
     });
 
     it.each(["42P01", "42703"])("renvoie une liste vide si la table ou la colonne manque (%s)", async (code) => {

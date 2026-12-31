@@ -21,6 +21,9 @@ donc l'édition de la veille. L'en-tête indique le nombre d'articles collectés
 et le coût GPT de la journée (somme des `prix`), et un sommaire en haut de la
 liste permet d'aller directement à un résumé.
 
+Un résumé est marqué « Lu » tout seul : au moins 60 % de la carte à l'écran pendant 4 secondes, ou dès
+qu'on le copie ou qu'on ouvre ses sources.
+
 Quand l'app revient au premier plan, elle recharge la journée affichée, et
 passe à la nouvelle édition si on était sur la précédente.
 
