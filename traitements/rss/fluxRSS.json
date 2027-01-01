@@ -13,26 +13,22 @@
                 { "lien": "https://techcrunch.com/feed/", "source": "TechCrunch" },
                 { "lien": "https://www.zdnet.fr/feeds/rss/actualites/", "source": "ZDNet France" },
                 { "lien": "https://www.numerama.com/feed/", "source": "Numerama" },
-                { "lien": "https://www.clubic.com/feed/rss.xml", "source": "Clubic" },
+                { "lien": "https://www.clubic.com/feed/news.rss", "source": "Clubic" },
                 { "lien": "https://www.lemondeinformatique.fr/flux-rss/thematique/actualites/rss.xml", "source": "Le Monde Informatique" },
                 { "lien": "https://siecledigital.fr/feed/", "source": "Siècle Digital" },
                 { "lien": "https://www.frandroid.com/feed", "source": "Frandroid" },
-                { "lien": "https://www.igen.fr/rss.xml", "source": "iGen" },
-                { "lien": "https://www.pcmag.com/rss/news", "source": "PC Mag" },
                 { "lien": "https://feeds.feedburner.com/Techcrunch", "source": "TechCrunch (Feedburner)" },
                 { "lien": "https://www.engadget.com/rss.xml", "source": "Engadget" },
-                { "lien": "https://www.toms-hardware.fr/feeds/rss/news/", "source": "Tom's Hardware France" }
+                { "lien": "https://www.tomshardware.fr/feed/", "source": "Tom's Hardware France" }
             ],
             "geopolitique": [
                 { "lien": "https://feeds.bbci.co.uk/news/world/rss.xml", "source": "BBC World" },
                 { "lien": "https://www.france24.com/fr/monde/rss", "source": "France24 - Monde" },
                 { "lien": "https://www.france24.com/fr/europe/rss", "source": "France24 - Europe" },
                 { "lien": "https://www.france24.com/fr/moyen-orient/rss", "source": "France24 - Moyen-Orient" },
-                { "lien": "https://www.rfi.fr/fr/rss.xml", "source": "RFI - Monde" },
+                { "lien": "https://www.rfi.fr/fr/rss", "source": "RFI - Monde" },
                 { "lien": "https://www.courrierinternational.com/feed/rubrique/geopolitique/rss.xml", "source": "Courrier International - Géopolitique" },
                 { "lien": "https://www.courrierinternational.com/feed/all/rss.xml", "source": "Courrier International - Général" },
-                { "lien": "https://feeds.reuters.com/reuters/worldNews", "source": "Reuters World" },
-                { "lien": "https://feeds.reuters.com/Reuters/worldNews", "source": "Reuters - Monde" },
                 { "lien": "https://www.lemonde.fr/international/rss_full.xml", "source": "Le Monde - International" },
                 { "lien": "https://www.lemonde.fr/europe/rss_full.xml", "source": "Le Monde - Europe" },
                 { "lien": "https://www.lemonde.fr/afrique/rss_full.xml", "source": "Le Monde - Afrique" },
@@ -42,7 +38,6 @@
                 { "lien": "https://feeds.bbci.co.uk/news/world/europe/rss.xml", "source": "BBC - Europe" },
                 { "lien": "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml", "source": "BBC - Moyen-Orient" },
                 { "lien": "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml", "source": "BBC - USA & Canada" },
-                { "lien": "https://apnews.com/rss", "source": "AP News" },
                 { "lien": "https://foreignpolicy.com/feed/", "source": "Foreign Policy" }
             ],
             "ia": [
@@ -50,11 +45,9 @@
                 { "lien": "https://venturebeat.com/category/ai/feed/", "source": "VentureBeat - AI" },
                 { "lien": "https://www.technologyreview.com/feed/", "source": "MIT Technology Review" },
                 { "lien": "https://feeds.arstechnica.com/arstechnica/index", "source": "Ars Technica - AI & ML" },
-                { "lien": "https://www.wired.com/feed/category/artificial-intelligence/latest/rss", "source": "Wired - AI" },
+                { "lien": "https://www.wired.com/feed/tag/ai/latest/rss", "source": "Wired - AI" },
                 { "lien": "https://siecledigital.fr/feed/", "source": "Siècle Digital - IA" },
-                { "lien": "https://www.lesechos.fr/rss/rss_tech.xml", "source": "Les Echos - Tech & IA" },
                 { "lien": "https://thesequence.substack.com/feed", "source": "TheSequence - AI" },
-                { "lien": "https://www.aitrends.com/feed/", "source": "AI Trends" },
                 { "lien": "https://huggingface.co/blog/feed.xml", "source": "Hugging Face Blog" },
                 { "lien": "https://openai.com/blog/rss.xml", "source": "OpenAI Blog" },
                 { "lien": "https://www.deepmind.com/blog/rss.xml", "source": "DeepMind Blog" },
@@ -70,10 +63,9 @@
                 { "lien": "https://feeds.feedburner.com/TheHackersNews", "source": "The Hacker News" },
                 { "lien": "https://www.schneier.com/feed/atom/", "source": "Schneier on Security" },
                 { "lien": "https://www.securityweek.com/feed/", "source": "Security Week" },
-                { "lien": "https://threatpost.com/feed/", "source": "Threat Post" },
                 { "lien": "https://www.zdnet.com/topic/security/rss.xml", "source": "ZDNet - Sécurité" },
                 { "lien": "https://www.01net.com/actualites/securite/feed/", "source": "01net - Cybersécurité" },
-                { "lien": "https://feeds.arstechnica.com/arstechnica/security", "source": "Ars Technica - Sécurité" },
+                { "lien": "https://arstechnica.com/security/feed/", "source": "Ars Technica - Sécurité" },
                 { "lien": "https://www.lemondeinformatique.fr/flux-rss/thematique/securite/rss.xml", "source": "Le Monde Informatique - Sécurité" },
                 { "lien": "https://www.nist.gov/blogs/cybersecurity-insights/rss.xml", "source": "NIST Cybersecurity" }
             ],
@@ -91,19 +83,12 @@
                 { "lien": "https://www.franceinfo.fr/politique.rss", "source": "France Info - Politique" },
                 { "lien": "https://www.franceinfo.fr/sante.rss", "source": "France Info - Santé" },
                 { "lien": "https://www.liberation.fr/arc/outboundfeeds/rss/", "source": "Libération" },
-                { "lien": "https://www.lexpress.fr/arc/outboundfeeds/rss/", "source": "L'Express" },
-                { "lien": "https://www.lesechos.fr/rss/rss_france.xml", "source": "Les Echos - France" },
+                { "lien": "https://www.lexpress.fr/rss/alaune.xml", "source": "L'Express" },
                 { "lien": "https://www.bfmtv.com/rss/news-24-7/", "source": "BFMTV" },
-                { "lien": "https://www.leparisien.fr/rss.xml", "source": "Le Parisien" },
                 { "lien": "https://www.humanite.fr/feed", "source": "L'Humanité" }
             ]
         },
         "finances": [
-            { "lien": "https://investir.lesechos.fr/rss/", "source": "Les Echos Investir" },
-            { "lien": "https://www.lesechos.fr/rss/rss_finance.xml", "source": "Les Echos - Finance" },
-            { "lien": "https://www.lesechos.fr/rss/rss_bourse.xml", "source": "Les Echos - Bourse" },
-            { "lien": "https://feeds.reuters.com/reuters/businessNews", "source": "Reuters Finance" },
-            { "lien": "https://feeds.reuters.com/reuters/companyNews", "source": "Reuters - Entreprises" },
             { "lien": "https://www.lemonde.fr/bourse/rss_full.xml", "source": "Le Monde Bourse" },
             { "lien": "https://www.lemonde.fr/economie/rss_full.xml", "source": "Le Monde - Économie" },
             { "lien": "https://www.franceinfo.fr/economie/bourse.rss", "source": "France Info - Bourse" },
@@ -117,10 +102,8 @@
             { "lien": "https://www.cnbc.com/id/100003114/device/rss/rss.html", "source": "CNBC" },
             { "lien": "https://www.cnbc.com/id/10000664/device/rss/rss.html", "source": "CNBC - Tech" },
             { "lien": "https://www.lefigaro.fr/rss/figaro_economie.xml", "source": "Le Figaro - Économie" },
-            { "lien": "https://www.capital.fr/feed", "source": "Capital" },
-            { "lien": "https://www.boursorama.com/bourse/actualites/rss.phtml", "source": "Boursorama" },
-            { "lien": "https://www.challenges.fr/feed/", "source": "Challenges" },
-            { "lien": "https://www.latribune.fr/rss/articles.xml", "source": "La Tribune" }
+            { "lien": "https://www.challenges.fr/rss.xml", "source": "Challenges" },
+            { "lien": "https://www.latribune.fr/feed.xml", "source": "La Tribune" }
         ]
     }
 ]
